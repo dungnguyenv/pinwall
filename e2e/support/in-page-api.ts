@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 /*
  * Pinwall's API, called from inside a page at the app origin. Node cannot resolve the
@@ -8,6 +8,9 @@ import type { Page } from '@playwright/test';
 
 /** The owner account every review run creates. */
 export const OWNER = { name: 'Ada', password: 'correct horse battery staple' } as const;
+
+/** Review tests in one worker use the same test owner and keep their own browsing state. */
+const ownerCookies = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
 
 /** What the suite reads of a publish's answer (`PublishResult` in `@pinwall/shared`). */
 export interface PublishResult {
@@ -63,6 +66,12 @@ export async function bootstrap(
   page: Page,
   s: { origin: string; setupUrl: string },
 ): Promise<void> {
+  const cached = ownerCookies.get(s.origin);
+  if (cached !== undefined) {
+    await page.context().addCookies(cached);
+    await page.goto(s.origin);
+    return;
+  }
   await page.goto(new URL('/signin', s.origin).href);
   const token = new URL(s.setupUrl).searchParams.get('token');
   const setup = await apiCall<ApiError | null>(page, 'POST', '/api/v1/auth/setup', {
@@ -70,16 +79,22 @@ export async function bootstrap(
     name: OWNER.name,
     password: OWNER.password,
   });
-  if (setup.status === 201) return;
-  if (setup.status !== 409 || setup.json?.error?.code !== 'setup_done') {
-    throw new Error(`Setup answered ${setup.status}: ${JSON.stringify(setup.json)}`);
+  if (setup.status !== 201) {
+    if (setup.status !== 409 || setup.json?.error?.code !== 'setup_done') {
+      throw new Error(`Setup answered ${setup.status}: ${JSON.stringify(setup.json)}`);
+    }
+    const signIn = await apiCall<ApiError | null>(page, 'POST', '/api/v1/auth/password/sign-in', {
+      password: OWNER.password,
+    });
+    if (signIn.status !== 200) {
+      throw new Error(`Sign-in answered ${signIn.status}: ${JSON.stringify(signIn.json)}`);
+    }
   }
-  const signIn = await apiCall<ApiError | null>(page, 'POST', '/api/v1/auth/password/sign-in', {
-    password: OWNER.password,
-  });
-  if (signIn.status !== 200) {
-    throw new Error(`Sign-in answered ${signIn.status}: ${JSON.stringify(signIn.json)}`);
-  }
+  const cookies = (await page.context().cookies(s.origin)).filter((cookie) =>
+    cookie.name.endsWith('pinwall_session'),
+  );
+  if (cookies.length !== 1) throw new Error('The test owner must have one session cookie');
+  ownerCookies.set(s.origin, cookies);
 }
 
 /** The answer of a publish, or an error naming the status and the server's message. */
