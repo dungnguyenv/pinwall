@@ -1,5 +1,11 @@
 import { createRoute, type OpenAPIHono } from '@hono/zod-openapi';
-import { ArtifactList, ArtifactSummary, ErrorBody, UpdateArtifactRequest } from '@pinwall/shared';
+import {
+  ArtifactList,
+  ArtifactSummary,
+  ErrorBody,
+  ExternalAction,
+  UpdateArtifactRequest,
+} from '@pinwall/shared';
 import type { MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../app.ts';
@@ -115,9 +121,9 @@ const patchRoute = createRoute({
   method: 'patch',
   path: '/artifacts/{id}',
   tags: ['artifacts'],
-  summary: 'Rename, move, file or tag an artifact',
+  summary: 'Update artifact details',
   description:
-    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. Who may rename the artifact may file it: anyone signed in in team mode; in personal mode, the project's owner, or the editor who published it.",
+    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. `external_action` sets the label and HTTP(S) destination of the review button; `null` removes it. These fields are editable by anyone signed in in team mode; in personal mode, by the project's owner or the editor who published the artifact.",
   middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   security,
   request: {
@@ -205,6 +211,7 @@ export async function toArtifactSummary(
   return rows.map((row) => {
     const current =
       row.current_version_id === null ? undefined : versions.get(row.current_version_id);
+    const externalAction = readExternalAction(row.external_action);
     return {
       id: row.id,
       project_id: row.project_id,
@@ -220,6 +227,7 @@ export async function toArtifactSummary(
       created_at: row.created_at,
       updated_at: row.updated_at,
       folder: row.folder_id === null ? null : (folders.get(row.folder_id) ?? null),
+      ...(externalAction === undefined ? {} : { external_action: externalAction }),
       links: {
         review: publicUrl(deps.config, `/a/${row.id}`),
         raw: publicUrl(deps.config, `/a/${row.id}/raw`),
@@ -227,6 +235,15 @@ export async function toArtifactSummary(
       ...manage(row),
     };
   });
+}
+
+function readExternalAction(value: string | null): ExternalAction | undefined {
+  if (value === null) return undefined;
+  try {
+    return ExternalAction.safeParse(JSON.parse(value)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 async function summarize(deps: AppDeps, scope: Scope, row: ArtifactRow): Promise<ArtifactSummary> {
@@ -285,6 +302,7 @@ export function registerArtifactRoutes(api: OpenAPIHono<AppEnv>): void {
       ...(body.project_id === undefined ? {} : { projectId: body.project_id }),
       ...(body.tags === undefined ? {} : { tags: body.tags }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
+      ...(body.external_action === undefined ? {} : { externalAction: body.external_action }),
     });
     return c.json(await summarize(deps, scope, row), 200, noStore);
   });

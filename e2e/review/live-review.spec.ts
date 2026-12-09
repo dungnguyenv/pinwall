@@ -97,10 +97,46 @@ test('a read-only share can be saved after login and opens the same version in r
   await expect(review).toHaveAttribute('href', `/a/${artifactId}/v/1`);
   await page.getByRole('button', { name: 'Save share link' }).click();
   await page.getByRole('link', { name: 'View saved links' }).click();
-  const saved = page.getByRole('link', { name: 'Pricing' });
+  const saved = page.getByRole('main').getByRole('link', { name: 'Pricing' });
   await expect(saved).toHaveAttribute('href', shareUrl);
   await page.getByRole('button', { name: 'Remove saved link for Pricing' }).click();
   await expect(page.getByText('No saved share links')).toBeVisible();
+});
+
+test('an artifact external action can be configured, opened from the review controls and removed', async ({
+  page,
+}) => {
+  await bootstrap(page, reviewServer(test.info().project.name));
+  const version = await publishInline(page, { 'index.html': PAGE('#222222') });
+  const href = 'https://example.test/request-review';
+  await page.goto(`/a/${version.artifact_id}`);
+  const configure = async () => {
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Configure external action…' }).click();
+    return page.getByRole('dialog', { name: 'External action' });
+  };
+  const dialog = await configure();
+  await dialog.getByRole('textbox', { name: 'Button label' }).fill('Request review');
+  await dialog.getByRole('textbox', { name: 'Destination URL' }).fill(href);
+  await dialog.getByRole('button', { name: 'Save action' }).click();
+
+  const action = page.getByRole('link', { name: 'Request review' });
+  await expect(action).toHaveAttribute('href', href);
+  await expect(action).toHaveAttribute('target', '_blank');
+  await expect(action).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Request review' })).toHaveAttribute(
+    'href',
+    href,
+  );
+  await page.keyboard.press('Escape');
+  const editing = await configure();
+  await editing.getByRole('button', { name: 'Remove action' }).click();
+  await expect(editing).not.toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Request review' })).not.toBeVisible();
 });
 
 /** Collects the Content Security Policy reports the page logs to its console, frames included. */

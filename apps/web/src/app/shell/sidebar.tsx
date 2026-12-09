@@ -412,7 +412,7 @@ export function Sidebar({
         </Tooltip>
         <Tooltip content={t('web.savedShares.title')} side="right">
           <NavLink
-            to="/shared-with-me"
+            to="/saved-shares"
             aria-label={t('web.savedShares.title')}
             className={cn(
               'inline-grid size-9 place-items-center rounded-full transition-colors [&_svg]:size-4.5',
@@ -481,7 +481,7 @@ export function Sidebar({
         <NavRow to="/" end icon={<LayoutGrid />} onNavigate={onNavigate}>
           {t('web.sidebar.allArtifacts')}
         </NavRow>
-        <NavRow to="/shared-with-me" icon={<Bookmark />} onNavigate={onNavigate}>
+        <NavRow to="/saved-shares" icon={<Bookmark />} onNavigate={onNavigate}>
           {t('web.savedShares.title')}
         </NavRow>
       </div>

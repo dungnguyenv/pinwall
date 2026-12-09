@@ -52,7 +52,7 @@ export function ShareAccountActions({ token, info }: { token: string; info: Shar
       ) : null}
       {viewer.saved ? (
         <Button asChild variant="ghost" size="sm" leadingIcon={<BookmarkCheck />}>
-          <Link to="/shared-with-me" aria-label={t('web.share.viewer.viewSaved')} />
+          <Link to="/saved-shares" aria-label={t('web.share.viewer.viewSaved')} />
         </Button>
       ) : (
         <IconButton

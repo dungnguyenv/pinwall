@@ -171,7 +171,7 @@ test('signed-in readers can save a link and open the exact version they are look
   await user.click(screen.getByRole('button', { name: 'Save share link' }));
   expect(await screen.findByRole('link', { name: 'View saved links' })).toHaveAttribute(
     'href',
-    '/shared-with-me',
+    '/saved-shares',
   );
   expect(s.requests).toContain('PUT /api/v1/share/tok/save');
 });

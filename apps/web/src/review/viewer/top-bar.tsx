@@ -1,5 +1,5 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { ChevronRight, GitCompareArrows, Share } from 'lucide-react';
+import { ChevronRight, ExternalLink, GitCompareArrows, Share } from 'lucide-react';
 import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -134,6 +134,7 @@ export function TopBar(p: TopBarProps) {
   const [sharing, setSharing] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
   const mayEditTags = useArtifactRights(p.artifact).editArtifact;
+  const action = p.artifact.external_action;
   // The versions read so far; a next page means there are more than the first page holds.
   const versionCount = p.versions.hasNextPage
     ? Math.max(p.versionList.length, 2)
@@ -158,6 +159,19 @@ export function TopBar(p: TopBarProps) {
         onEdit={() => setEditingTags(true)}
       />
       <div className="min-w-2 flex-1" />
+      {!p.phone && action !== undefined ? (
+        <Button
+          asChild
+          variant="secondary"
+          size="sm"
+          leadingIcon={<ExternalLink />}
+          className="max-w-36"
+        >
+          <a href={action.url} target="_blank" rel="noopener noreferrer">
+            <span className="truncate">{action.label}</span>
+          </a>
+        </Button>
+      ) : null}
       {p.phone ? null : (
         <DevicePicker
           device={p.device}
@@ -207,6 +221,13 @@ export function TopBar(p: TopBarProps) {
         extra={
           p.phone ? (
             <>
+              {action === undefined ? null : (
+                <MenuItem asChild icon={<ExternalLink />}>
+                  <a href={action.url} target="_blank" rel="noopener noreferrer">
+                    {action.label}
+                  </a>
+                </MenuItem>
+              )}
               <MenuItem asChild icon={<GitCompareArrows />}>
                 <Link to={p.compareHref}>{t('web.review.compare')}</Link>
               </MenuItem>

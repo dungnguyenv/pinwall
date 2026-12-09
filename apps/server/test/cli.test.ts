@@ -95,6 +95,7 @@ test('migrate applies the migrations and exits', async () => {
         '0004_everyone',
         '0005_folders',
         '0006_saved_shares',
+        '0007_artifact_action',
       ],
     }),
   );

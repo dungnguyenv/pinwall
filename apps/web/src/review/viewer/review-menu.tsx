@@ -34,6 +34,7 @@ import {
   toast,
 } from '../../ui/index.ts';
 import { DeleteArtifactDialog, DeleteVersionDialog } from './delete-dialogs.tsx';
+import { ExternalActionDialog } from './external-action-dialog.tsx';
 import { keysOf } from './shortcuts.ts';
 
 // The 1.0 rule now lives in the rights module, which team mode runs; it is still exported here.
@@ -85,6 +86,7 @@ export function ReviewMenu(p: ReviewMenuProps) {
   );
   const [deletingArtifact, setDeletingArtifact] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [editingAction, setEditingAction] = useState(false);
 
   // Raw and review links name the version in the address, or the latest one when following.
   const pinned = p.follow ? null : shown;
@@ -173,6 +175,11 @@ export function ReviewMenu(p: ReviewMenuProps) {
               {t('web.tags.edit')}
             </MenuItem>
           ) : null}
+          {rights.editArtifact ? (
+            <MenuItem icon={<ExternalLink />} onSelect={() => setEditingAction(true)}>
+              {t('web.externalAction.item')}
+            </MenuItem>
+          ) : null}
           {mayRestore ? (
             <MenuItem icon={<RotateCcw />} disabled={restoring} onSelect={() => void restore()}>
               {t('web.review.restore', { number: shown })}
@@ -193,6 +200,9 @@ export function ReviewMenu(p: ReviewMenuProps) {
           ) : null}
         </MenuContent>
       </Menu>
+      {editingAction && rights.editArtifact ? (
+        <ExternalActionDialog artifact={artifact} onClose={() => setEditingAction(false)} />
+      ) : null}
       <Dialog
         open={rawExplained}
         onOpenChange={setRawExplained}

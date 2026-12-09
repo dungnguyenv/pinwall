@@ -214,6 +214,8 @@ export interface ArtifactsTable {
    * project. Always a folder of `project_id`.
    */
   folder_id: string | null;
+  /** The configured action as JSON, or null for artifacts without one. */
+  external_action: Generated<string | null>;
 }
 
 export interface ArtifactTagsTable {

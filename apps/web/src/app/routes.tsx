@@ -136,7 +136,7 @@ export function buildRoutes(): RouteObject[] {
         // A plain `/` rather than an index route, which would outrank any `/`
         // route placed before this tree.
         { path: '/', element: <AllArtifactsPage /> },
-        { path: 'shared-with-me', element: <SavedSharesPage /> },
+        { path: 'saved-shares', element: <SavedSharesPage /> },
         { path: 'projects/:projectId', element: <ProjectPage /> },
         { path: 'projects/:projectId/folders/:folderId', element: <FolderPage /> },
         { path: 'search', element: <SearchPage /> },

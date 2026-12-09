@@ -9,6 +9,15 @@ Every release of Pinwall, newest first. Versions follow [Semantic Versioning](ht
 - **Simplified Chinese translation** ([#6](https://github.com/dungnguyenv/pinwall/issues/6)).
   The web app can show its pages in Simplified Chinese (`zh-Hans`), following the browser's language
   or the choice under Settings → Profile → Language. Strings not translated yet fall back to English.
+- **Saved share links** ([#18](https://github.com/dungnguyenv/pinwall/issues/18)). Sign in from a share
+  link, save it to your account, or open the version on screen in the internal review if you have access.
+- **External actions** ([#17](https://github.com/dungnguyenv/pinwall/issues/17)). Artifact editors
+  can add a labeled button that opens an HTTP or HTTPS URL from the review controls.
+
+### Fixed
+
+- **Keyboard focus in review** ([#19](https://github.com/dungnguyenv/pinwall/issues/19)). Press
+  Alt+Shift+R from an artifact that supports the shortcut to return to Pinwall's review controls.
 
 ## 1.7.0
 
