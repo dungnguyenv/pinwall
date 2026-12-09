@@ -22,6 +22,7 @@ const ALL_MIGRATIONS = [
   '0003_spaces',
   '0004_everyone',
   '0005_folders',
+  '0006_saved_shares',
 ];
 
 type Rows = { [K in keyof Database]: Required<Insertable<Database[K]>>[] };
@@ -265,6 +266,15 @@ function graph(): Rows {
         expires_at: T + 1000,
       },
     ],
+    saved_shares: [
+      {
+        user_id: user,
+        share_link_id: 'shr_1',
+        artifact_name: 'Bảng giá',
+        sealed_token: 'sealed',
+        saved_at: T,
+      },
+    ],
     comments: [
       comment('cmt_1', {
         version_id: 'ver_1',
@@ -374,6 +384,7 @@ describe.each(dialects)('%s schema', (dialect) => {
       'blobs',
       'content_grants',
       'share_links',
+      'saved_shares',
       'comments',
       'leases',
       'tombstones',
@@ -561,7 +572,7 @@ describe.each(dialects)('%s schema', (dialect) => {
 
   test('migration 0005 adds folders and leaves every artifact at the top of its project', async () => {
     const h = await open();
-    const before = Object.entries(migrations).filter(([name]) => name !== '0005_folders');
+    const before = Object.entries(migrations).filter(([name]) => name < '0005_folders');
     await runMigrations(h, Object.fromEntries(before));
     const rows = graph();
     await insertRows(h, {
@@ -569,7 +580,7 @@ describe.each(dialects)('%s schema', (dialect) => {
       projects: rows.projects,
       artifacts: rows.artifacts.map(({ folder_id: _, ...artifact }) => artifact as never),
     });
-    expect(await migrateToLatest(h)).toEqual(['0005_folders']);
+    expect(await migrateToLatest(h)).toContain('0005_folders');
     expect(await ids(h, 'artifacts', 'folder_id')).toEqual([null]);
 
     await insertRows(h, { folders: rows.folders });

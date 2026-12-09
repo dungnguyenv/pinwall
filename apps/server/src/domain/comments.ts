@@ -39,6 +39,7 @@ export const GUEST_TOKEN_HEADER = 'x-pinwall-guest-token';
  */
 export type CommentActor =
   | { kind: 'member'; user: UserRow }
+  | { kind: 'shared'; user: UserRow; shareLinkId: string }
   | { kind: 'guest'; shareLinkId: string; name: string | null; guestToken: string | null };
 
 type GuestActor = Extract<CommentActor, { kind: 'guest' }>;
@@ -107,14 +108,15 @@ function sharedName(name: string | null): string | null {
   return EMAIL_NAME.exec(name)?.[1] ?? name;
 }
 
-function sharedAuthor(author: CommentAuthor): CommentAuthor {
+function sharedAuthor(author: CommentAuthor, viewerId?: string): CommentAuthor {
   if (author.type === 'guest') return { type: 'guest', name: author.name };
-  return { type: 'member', user_id: null, name: sharedName(author.name) };
+  const ownId = author.user_id === viewerId ? author.user_id : null;
+  return { type: 'member', user_id: ownId, name: sharedName(author.name) };
 }
 
 /** A comment as share-link viewers see it: members by name only, never an account id or email. */
-export function sharedComment(comment: Comment): Comment {
-  return { ...comment, author: sharedAuthor(comment.author) };
+export function sharedComment(comment: Comment, viewerId?: string): Comment {
+  return { ...comment, author: sharedAuthor(comment.author, viewerId) };
 }
 
 /**
@@ -122,15 +124,19 @@ export function sharedComment(comment: Comment): Comment {
  * name only, as `sharedComment` has them, and the version it was resolved in only when that is
  * not newer than the link's, so a newer one leaves just "resolved".
  */
-export function sharedThread(thread: CommentThread, shownNumber: number): CommentThread {
+export function sharedThread(
+  thread: CommentThread,
+  shownNumber: number,
+  viewerId?: string,
+): CommentThread {
   const { resolved_in_version: resolvedIn, resolved_by: resolver } = thread;
   return {
     ...thread,
-    author: sharedAuthor(thread.author),
+    author: sharedAuthor(thread.author, viewerId),
     resolved_in_version:
       resolvedIn !== null && resolvedIn.number <= shownNumber ? resolvedIn : null,
     resolved_by: resolver === null ? null : { user_id: null, name: sharedName(resolver.name) },
-    replies: thread.replies.map(sharedComment),
+    replies: thread.replies.map((reply) => sharedComment(reply, viewerId)),
   };
 }
 
@@ -402,6 +408,8 @@ export async function deleteComment(
     await holdGuestLink(trx, deps, actor, now);
     if (actor.kind === 'guest') {
       if (!(await guestMayChange(deps, actor, comment))) throw forbidden(t('comment.guestWindow'));
+    } else if (actor.kind === 'shared') {
+      if (comment.author_user_id !== actor.user.id) throw forbidden(t('comment.deleteForbidden'));
     } else {
       const role = await holdRoleIn(trx, dialect, scope, artifact.project_id);
       if (!canDeleteComment(scope, role, actor.user, comment, artifact)) {
@@ -548,7 +556,7 @@ async function assertMayComment(
   actor: CommentActor,
   artifact: ArtifactRow,
 ): Promise<void> {
-  if (actor.kind === 'guest') return;
+  if (actor.kind !== 'member') return;
   assertCan(scope, await holdRoleIn(trx, dialect, scope, artifact.project_id), 'comment');
 }
 
@@ -561,6 +569,9 @@ function assertThread(comment: CommentRow): void {
 function authorColumns(actor: CommentActor) {
   if (actor.kind === 'member') {
     return { author_user_id: actor.user.id, guest_name: null, share_link_id: null };
+  }
+  if (actor.kind === 'shared') {
+    return { author_user_id: actor.user.id, guest_name: null, share_link_id: actor.shareLinkId };
   }
   if (actor.name === null) throw new Error('A guest writes a comment under a name');
   return { author_user_id: null, guest_name: actor.name, share_link_id: actor.shareLinkId };
@@ -613,7 +624,7 @@ async function holdGuestLink(
   actor: CommentActor,
   now: number,
 ): Promise<ShareLinkRow | null> {
-  return actor.kind === 'guest' ? holdCommentLink(trx, deps, actor.shareLinkId, now) : null;
+  return actor.kind === 'member' ? null : holdCommentLink(trx, deps, actor.shareLinkId, now);
 }
 
 async function readThread(db: Db, threadId: string): Promise<CommentThread> {

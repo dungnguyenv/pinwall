@@ -70,8 +70,26 @@ export const ShareInfo = z.object({
   expires_at: Timestamp.nullable(),
   original_url: z.string(),
   content: ContentGrant,
+  viewer: z
+    .object({
+      user_id: z.string(),
+      name: z.string().nullable(),
+      review_artifact_id: z.string().nullable(),
+      saved: z.boolean(),
+    })
+    .optional(),
 });
 export type ShareInfo = z.infer<typeof ShareInfo>;
+
+export const SavedShare = z.object({
+  id: z.string(),
+  artifact_name: z.string(),
+  url: z.string().nullable(),
+  saved_at: Timestamp,
+});
+export type SavedShare = z.infer<typeof SavedShare>;
+export const SavedShareList = page(SavedShare);
+export type SavedShareList = z.infer<typeof SavedShareList>;
 
 export const UnlockRequest = z.object({ password: SharePassword });
 export type UnlockRequest = z.infer<typeof UnlockRequest>;

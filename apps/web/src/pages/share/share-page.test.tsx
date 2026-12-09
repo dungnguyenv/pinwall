@@ -144,6 +144,38 @@ function shareFails(status: number, code: string, message: string, details?: obj
 const frameOf = async (n: number, name = 'Pricing') =>
   (await screen.findByTitle(`${name}, v${n}`, {}, TIMEOUT)) as HTMLIFrameElement;
 
+test('the share viewer offers login back to the same share link', async () => {
+  serveShare({ info: pricing(3, { allow_comments: false }) });
+  renderRoute('/s/tok', { me: null });
+  expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/signin?return_to=%2Fs%2Ftok',
+  );
+});
+
+test('signed-in readers can save a link and open the exact version they are looking at', async () => {
+  const s = serveShare({
+    info: pricing(3, {
+      viewer: {
+        user_id: 'usr_1',
+        name: 'Ada',
+        review_artifact_id: 'art_pricing',
+        saved: false,
+      },
+    }),
+  });
+  server.use(http.put(`${API}/share/tok/save`, () => new HttpResponse(null, { status: 204 })));
+  const { user } = renderRoute('/s/tok');
+  const review = await screen.findByRole('link', { name: 'Open review' });
+  expect(review).toHaveAttribute('href', '/a/art_pricing/v/3');
+  await user.click(screen.getByRole('button', { name: 'Save share link' }));
+  expect(await screen.findByRole('link', { name: 'View saved links' })).toHaveAttribute(
+    'href',
+    '/shared-with-me',
+  );
+  expect(s.requests).toContain('PUT /api/v1/share/tok/save');
+});
+
 /** The stream the share viewer opened last. */
 function stream(): FakeEventSource {
   const source = FakeEventSource.instances.at(-1);

@@ -89,6 +89,7 @@ const NOUNS: Record<BackupTable, readonly [string, string]> = {
   version_files: ['version file', 'version files'],
   blobs: ['stored file record', 'stored file records'],
   share_links: ['share link', 'share links'],
+  saved_shares: ['saved share link', 'saved share links'],
   content_grants: ['content grant', 'content grants'],
   comments: ['comment', 'comments'],
   tombstones: ['deletion record', 'deletion records'],

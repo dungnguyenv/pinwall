@@ -520,6 +520,7 @@ test('the sidebar is reachable from the keyboard in reading order', async () => 
     within(nav).getByRole('button', { name: 'New project' }),
     within(nav).getByRole('button', { name: 'Search' }),
     within(nav).getByRole('link', { name: 'All artifacts' }),
+    within(nav).getByRole('link', { name: 'Shared with me' }),
     within(nav).getByRole('link', { name: 'Default' }),
     within(nav).getByRole('link', { name: 'Launch site' }),
     within(nav).getByRole('button', { name: 'Archived' }),

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { apiCall, bootstrap, publishInline } from '../support/in-page-api.ts';
+import { apiCall, bootstrap, OWNER, publishInline } from '../support/in-page-api.ts';
 import { reviewServer } from '../support/review-servers.ts';
 
 declare global {
@@ -51,6 +51,56 @@ test('the artifact can return focus to the review keyboard shortcuts', async ({
   await expect(hint).not.toBeVisible();
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
+test('a read-only share can be saved after login and opens the same version in review', async ({
+  browser,
+  page,
+}) => {
+  const owner = await browser.newPage();
+  const server = reviewServer(test.info().project.name);
+  let shareUrl: string;
+  let artifactId: string;
+  try {
+    await bootstrap(owner, server);
+    const v1 = await publishInline(owner, { 'index.html': PAGE('#222222') });
+    artifactId = v1.artifact_id;
+    await publishInline(
+      owner,
+      { 'index.html': PAGE('#c00000') },
+      {
+        artifact_id: artifactId,
+        expected_version_id: v1.version_id,
+      },
+    );
+    const share = await apiCall<{ url: string }>(
+      owner,
+      'POST',
+      `/api/v1/artifacts/${artifactId}/share-links`,
+      { version_id: v1.version_id },
+    );
+    expect(share.status).toBe(201);
+    shareUrl = share.json.url;
+  } finally {
+    await owner.close();
+  }
+
+  await page.goto(shareUrl);
+  await expect(
+    page.frameLocator('iframe[sandbox]').getByRole('heading', { name: 'Pricing' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.getByLabel('Password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(shareUrl);
+  const review = page.getByRole('link', { name: 'Open review' });
+  await expect(review).toHaveAttribute('href', `/a/${artifactId}/v/1`);
+  await page.getByRole('button', { name: 'Save share link' }).click();
+  await page.getByRole('link', { name: 'View saved links' }).click();
+  const saved = page.getByRole('link', { name: 'Pricing' });
+  await expect(saved).toHaveAttribute('href', shareUrl);
+  await page.getByRole('button', { name: 'Remove saved link for Pricing' }).click();
+  await expect(page.getByText('No saved share links')).toBeVisible();
 });
 
 /** Collects the Content Security Policy reports the page logs to its console, frames included. */

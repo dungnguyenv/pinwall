@@ -2,11 +2,13 @@ import { Eye, EyeOff, LockKeyholeOpen } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, isApiError } from '../../api/client.ts';
+import { useMe } from '../../api/session.ts';
 import { unlockShare } from '../../api/shares.ts';
 import { browser } from '../../lib/navigation.ts';
 import { usePageTitle } from '../../lib/page-title.ts';
 import { Button, Field, IconButton, Input } from '../../ui/index.ts';
 import { FormAlert } from '../auth/auth-layout.tsx';
+import { ShareSignIn } from './share-account-actions.tsx';
 import { ShareCard } from './share-card.tsx';
 
 /**
@@ -18,6 +20,7 @@ import { ShareCard } from './share-card.tsx';
  */
 export function SharePassword({ token }: { token: string }) {
   const { t } = useTranslation();
+  const me = useMe().data;
   usePageTitle(t('web.share.password.title'));
   const input = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState('');
@@ -101,6 +104,11 @@ export function SharePassword({ token }: { token: string }) {
           {t('web.share.password.unlock')}
         </Button>
       </form>
+      {me === null ? (
+        <div className="mt-4 flex justify-center">
+          <ShareSignIn />
+        </div>
+      ) : null}
     </ShareCard>
   );
 }

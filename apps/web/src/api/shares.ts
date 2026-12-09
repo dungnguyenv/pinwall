@@ -7,11 +7,12 @@ import {
   CommentThreadList,
   CreatedShareLink,
   type CreateShareLinkRequest,
-  GuestCreated,
-  type GuestReplyRequest,
-  type GuestThreadRequest,
+  SavedShareList,
+  ShareCommentCreated,
   ShareInfo,
   ShareLinkList,
+  type ShareReplyRequest,
+  type ShareThreadRequest,
 } from './dto.ts';
 
 const SHARE_LINK_PAGE_SIZE = 50;
@@ -58,6 +59,18 @@ export function getShareInfo(token: string): Promise<ShareInfo> {
   return api(sharePath(token), { schema: ShareInfo, ...viewer });
 }
 
+export function saveShareLink(token: string): Promise<void> {
+  return api(`${sharePath(token)}/save`, { method: 'PUT', ...viewer });
+}
+
+export function getSavedShares(cursor?: string | null): Promise<SavedShareList> {
+  return api('/me/saved-shares', { query: { cursor }, schema: SavedShareList });
+}
+
+export function removeSavedShare(id: string): Promise<void> {
+  return api(`/me/saved-shares/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /** Sends the link's password; the server answers with the unlock cookie. */
 export function unlockShare(token: string, password: string): Promise<void> {
   return api(`${sharePath(token)}/unlock`, { method: 'POST', body: { password }, ...viewer });
@@ -75,11 +88,14 @@ export function listGuestThreads(token: string): Promise<CommentThread[]> {
 }
 
 /** Opens a thread on the version the link shows. */
-export function guestCreateThread(token: string, body: GuestThreadRequest): Promise<GuestCreated> {
+export function guestCreateThread(
+  token: string,
+  body: ShareThreadRequest,
+): Promise<ShareCommentCreated> {
   return api(`${sharePath(token)}/comments`, {
     method: 'POST',
     body,
-    schema: GuestCreated,
+    schema: ShareCommentCreated,
     ...viewer,
   });
 }
@@ -87,12 +103,12 @@ export function guestCreateThread(token: string, body: GuestThreadRequest): Prom
 export function guestReply(
   token: string,
   commentId: string,
-  body: GuestReplyRequest,
-): Promise<GuestCreated> {
+  body: ShareReplyRequest,
+): Promise<ShareCommentCreated> {
   return api(`${sharePath(token)}/comments/${encodeURIComponent(commentId)}/replies`, {
     method: 'POST',
     body,
-    schema: GuestCreated,
+    schema: ShareCommentCreated,
     ...viewer,
   });
 }

@@ -81,22 +81,28 @@ function invalidResponse(): ApiError {
  * so the latest name is used. Each token the server returns is kept in this
  * tab's sessionStorage, and the matching edit or delete sends it.
  */
-export function guestBackend(token: string, guestName: () => string): CommentBackend {
+export function guestBackend(
+  token: string,
+  guestName?: () => string,
+  userId?: string,
+): CommentBackend {
   return {
-    scope: { kind: 'share', token },
+    scope: { kind: 'share', token, userId },
     eventsPath: `/api/v1/share/${encodeURIComponent(token)}/events`,
     list: () => listGuestThreads(token),
     // The server writes a guest's thread on the version the link shows, so `versionId` is ignored.
     create: async ({ body, anchor }) => {
-      const created = await guestCreateThread(token, { guest_name: guestName(), body, anchor });
-      rememberGuestToken(created.comment_id, created.guest_token);
+      const created = await guestCreateThread(token, { guest_name: guestName?.(), body, anchor });
+      if (created.guest_token !== undefined)
+        rememberGuestToken(created.comment_id, created.guest_token);
       return created.thread;
     },
     reply: async (threadId, body) => {
-      const created = await guestReply(token, threadId, { guest_name: guestName(), body });
+      const created = await guestReply(token, threadId, { guest_name: guestName?.(), body });
       const reply = created.thread.replies.find((r) => r.id === created.comment_id);
       if (reply === undefined) throw invalidResponse();
-      rememberGuestToken(created.comment_id, created.guest_token);
+      if (created.guest_token !== undefined)
+        rememberGuestToken(created.comment_id, created.guest_token);
       return reply;
     },
     // Without a token the server answers 403 in its own words, which the person then sees.
@@ -136,12 +142,15 @@ export function memberPermissions(
 }
 
 /** A guest comments, but resolves nothing, and changes only what this browser wrote in the last 15 minutes. */
-export function guestPermissions(now: () => number): Permissions {
+export function guestPermissions(now: () => number, userId?: string): Permissions {
+  const owns = (c: Comment) =>
+    (userId !== undefined && c.author.type === 'member' && c.author.user_id === userId) ||
+    guestMayChange(c, now());
   return {
     canComment: true,
     canResolve: false,
-    needsGuestName: true,
-    canEdit: (c) => guestMayChange(c, now()),
-    canDelete: (c) => guestMayChange(c, now()),
+    needsGuestName: userId === undefined,
+    canEdit: owns,
+    canDelete: owns,
   };
 }

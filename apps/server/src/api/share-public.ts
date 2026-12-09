@@ -4,16 +4,18 @@ import {
   CommentBodyRequest,
   CommentThreadList,
   ErrorBody,
-  GuestCreated,
-  GuestReplyRequest,
-  GuestThreadRequest,
+  SavedShareList,
+  ShareCommentCreated,
   ShareInfo,
+  ShareReplyRequest,
+  ShareThreadRequest,
   ThreadQuery,
   UnlockRequest,
 } from '@pinwall/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../app.ts';
+import { authOf, requireSession } from '../auth/guards.ts';
 import { enforceRateLimit, rateLimit } from '../auth/rate-limits.ts';
 import type { AppDeps } from '../deps.ts';
 import {
@@ -31,6 +33,12 @@ import {
   sharedThread,
 } from '../domain/comments.ts';
 import { SHARE_LINK_TOPIC } from '../domain/live.ts';
+import {
+  listSavedShares,
+  removeSavedShare,
+  saveShare,
+  shareViewer,
+} from '../domain/saved-shares.ts';
 import { ARTIFACT_TOPIC } from '../domain/search.ts';
 import {
   readUnlockCookie,
@@ -45,9 +53,12 @@ import {
 import { SYSTEM_SCOPE } from '../domain/spaces.ts';
 import { clientIp } from '../http/client-ip.ts';
 import { LIVE_STREAM_LIMITS, type LiveStreamOptions, liveStream } from '../http/sse.ts';
+import { badRequest } from '../lib/errors.ts';
+import { t } from '../lib/i18n.ts';
 import { hashSecret } from '../lib/ids.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { EVENT_STREAM_CONTENT } from './events.ts';
+import { IdParam, ListQuery } from './pagination.ts';
 
 const error = (description: string) => ({
   description,
@@ -83,7 +94,7 @@ const commentLinkErrors = {
   410: linkErrors[410],
 };
 const guestNote =
-  'Needs no account: the share token and, for a link with a password, the unlock cookie authorize it. The link must allow comments. Members appear by name only (`user_id` is always null), and a thread resolved in a version newer than the one the link shows has no `resolved_in_version`.';
+  'The share token and, for a link with a password, the unlock cookie authorize access. The link must allow comments. Members appear by name only, except that a signed-in reader sees their own user ID on their comments. A thread resolved in a version newer than the one the link shows has no `resolved_in_version`.';
 
 /**
  * Share info makes a content grant each time, so opening it counts per link and address: under
@@ -166,17 +177,17 @@ const guestThreadRoute = createRoute({
   method: 'post',
   path: '/share/{token}/comments',
   tags: ['share viewer'],
-  summary: 'Open a comment thread as a guest',
-  description: `Writes the first comment of a thread on the version the link shows, signed with the guest's name. The answer holds a token that lets this guest edit or delete the comment for 15 minutes, sent back in the \`${GUEST_TOKEN_HEADER}\` header; it is shown only here. ${guestNote}`,
+  summary: 'Open a thread through a share link',
+  description: `Writes on the version the link shows. Without a guest name, uses the browser session's account. A guest receives a token that lets them edit or delete their comment for 15 minutes. ${guestNote}`,
   middleware: [jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   request: {
     params: TokenParam,
-    body: { required: true, content: { 'application/json': { schema: GuestThreadRequest } } },
+    body: { required: true, content: { 'application/json': { schema: ShareThreadRequest } } },
   },
   responses: {
     201: {
       description: 'The new thread and the guest token for its comment',
-      content: { 'application/json': { schema: GuestCreated } },
+      content: { 'application/json': { schema: ShareCommentCreated } },
     },
     ...guestWriteErrors,
     409: error(
@@ -189,17 +200,17 @@ const guestReplyRoute = createRoute({
   method: 'post',
   path: '/share/{token}/comments/{id}/replies',
   tags: ['share viewer'],
-  summary: 'Reply in a thread as a guest',
+  summary: 'Reply in a thread through a share link',
   description: `Threads are flat: a reply to a reply joins the same thread. The answer holds a token for the reply, as for a new thread. ${guestNote}`,
   middleware: [jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   request: {
     params: CommentParam,
-    body: { required: true, content: { 'application/json': { schema: GuestReplyRequest } } },
+    body: { required: true, content: { 'application/json': { schema: ShareReplyRequest } } },
   },
   responses: {
     201: {
       description: 'The thread with the reply, and the guest token for the reply',
-      content: { 'application/json': { schema: GuestCreated } },
+      content: { 'application/json': { schema: ShareCommentCreated } },
     },
     ...guestWriteErrors,
   },
@@ -266,6 +277,49 @@ const eventsRoute = createRoute({
 
 const noStore = { 'Cache-Control': 'no-store' };
 
+const savedShareSecurity = [{ session: [] }];
+const savedShareErrors = {
+  401: error('A browser session is required'),
+  403: error('A browser session is required, or the request is cross-site'),
+};
+const saveRoute = createRoute({
+  method: 'put',
+  path: '/share/{token}/save',
+  tags: ['share viewer'],
+  summary: 'Save a received share link to your account',
+  middleware: [requireSession] as const,
+  security: savedShareSecurity,
+  request: { params: TokenParam },
+  responses: { 204: { description: 'Saved' }, ...savedShareErrors, ...lockedError, ...linkErrors },
+});
+const savedListRoute = createRoute({
+  method: 'get',
+  path: '/me/saved-shares',
+  tags: ['account'],
+  summary: 'List your saved share links',
+  middleware: [requireSession] as const,
+  security: savedShareSecurity,
+  request: { query: ListQuery },
+  responses: {
+    200: {
+      description: 'Saved share links',
+      content: { 'application/json': { schema: SavedShareList } },
+    },
+    400: error('Invalid pagination'),
+    ...savedShareErrors,
+  },
+});
+const savedDeleteRoute = createRoute({
+  method: 'delete',
+  path: '/me/saved-shares/{id}',
+  tags: ['account'],
+  summary: 'Remove a saved share link from your account',
+  middleware: [requireSession] as const,
+  security: savedShareSecurity,
+  request: { params: IdParam },
+  responses: { 204: { description: 'Removed' }, ...savedShareErrors },
+});
+
 /** The link `token` names, open to this browser's comments. */
 function commentShare(c: Context<AppEnv>, token: string): Promise<ShareState> {
   return resolveCommentShare(c.var.deps, token, readUnlockCookie(c));
@@ -289,11 +343,29 @@ async function limitChange(c: Context<AppEnv>, s: ShareState): Promise<void> {
   await enforceRateLimit(c, SHARE_RATES.guestEdit, `${s.link.id}:${ip}`);
 }
 
-function guestWriter(s: ShareState, name: string): CommentActor {
-  return { kind: 'guest', shareLinkId: s.link.id, name, guestToken: null };
+function shareUser(c: Context<AppEnv>) {
+  const auth = c.var.auth;
+  return auth?.via === 'session' ? auth.user : null;
 }
 
-function guestChanger(s: ShareState, guestToken: string | undefined): CommentActor {
+function shareWriter(c: Context<AppEnv>, s: ShareState, name: string | undefined): CommentActor {
+  if (name !== undefined) return { kind: 'guest', shareLinkId: s.link.id, name, guestToken: null };
+  const user = shareUser(c);
+  if (user === null) {
+    throw badRequest(t('error.validation'), {
+      issues: [{ path: 'guest_name', message: t('web.guest.nameRequired') }],
+    });
+  }
+  return { kind: 'shared', user, shareLinkId: s.link.id };
+}
+
+function shareChanger(
+  c: Context<AppEnv>,
+  s: ShareState,
+  guestToken: string | undefined,
+): CommentActor {
+  const user = shareUser(c);
+  if (!guestToken && user !== null) return { kind: 'shared', user, shareLinkId: s.link.id };
   return { kind: 'guest', shareLinkId: s.link.id, name: null, guestToken: guestToken ?? null };
 }
 
@@ -309,6 +381,7 @@ function shareStream(
   s: ShareState,
   token: string,
   unlockCookie: string | undefined,
+  viewerId?: string,
 ): LiveStreamOptions {
   const followsCurrent = s.link.version_id === null;
   const comments = s.link.allow_comments === 1;
@@ -339,9 +412,9 @@ function shareStream(
     },
     redact(e) {
       if (e.type === 'comment.deleted') {
-        return { ...e, thread: e.thread === null ? null : sharedThread(e.thread, shown) };
+        return { ...e, thread: e.thread === null ? null : sharedThread(e.thread, shown, viewerId) };
       }
-      if ('thread' in e) return { ...e, thread: sharedThread(e.thread, shown) };
+      if ('thread' in e) return { ...e, thread: sharedThread(e.thread, shown, viewerId) };
       return e;
     },
     async stillAllowed() {
@@ -353,13 +426,32 @@ function shareStream(
   };
 }
 
-/** The share viewer's API: authorized by the share token and the unlock cookie, never by an account. */
+/** The share viewer's API: the link still determines access, version and comment permissions. */
 export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
   api.openapi(infoRoute, async (c) => {
     const { deps } = c.var;
     const { token } = c.req.valid('param');
     const s = await resolveShare(deps, token, readUnlockCookie(c));
-    return c.json(await shareInfo(deps, s, token), 200, noStore);
+    const info = await shareInfo(deps, s, token);
+    const user = shareUser(c);
+    if (user !== null) info.viewer = await shareViewer(deps, s, user);
+    return c.json(info, 200, noStore);
+  });
+
+  api.openapi(saveRoute, async (c) => {
+    const { deps } = c.var;
+    const { token } = c.req.valid('param');
+    const state = await resolveOpenShare(deps, token, readUnlockCookie(c));
+    await saveShare(deps, state, authOf(c).user.id, token);
+    return c.body(null, 204, noStore);
+  });
+  api.openapi(savedListRoute, async (c) => {
+    const saved = await listSavedShares(c.var.deps, authOf(c).user.id, c.req.valid('query'));
+    return c.json(saved, 200, noStore);
+  });
+  api.openapi(savedDeleteRoute, async (c) => {
+    await removeSavedShare(c.var.deps, authOf(c).user.id, c.req.valid('param').id);
+    return c.body(null, 204, noStore);
   });
 
   api.openapi(eventsRoute, async (c) => {
@@ -367,7 +459,7 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
     const { token } = c.req.valid('param');
     const unlockCookie = readUnlockCookie(c);
     const s = await resolveOpenShare(deps, token, unlockCookie);
-    return liveStream(c, shareStream(deps, s, token, unlockCookie));
+    return liveStream(c, shareStream(deps, s, token, unlockCookie, shareUser(c)?.id));
   });
 
   api.openapi(unlockRoute, async (c) => {
@@ -386,7 +478,7 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
       cursor: cursor ?? null,
     });
     const shown = s.version.number;
-    const shared = items.map((thread) => sharedThread(thread, shown));
+    const shared = items.map((thread) => sharedThread(thread, shown, shareUser(c)?.id));
     return c.json({ items: shared, next_cursor: nextCursor }, 200, noStore);
   });
 
@@ -395,15 +487,17 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
     const s = await commentShare(c, c.req.valid('param').token);
     await limitNewComment(c, s);
     const { guest_name, body, anchor } = c.req.valid('json');
-    const thread = await createThread(deps, guestWriter(s, guest_name), s.artifact.id, {
+    const writer = shareWriter(c, s, guest_name);
+    const thread = await createThread(deps, writer, s.artifact.id, {
       body,
       anchor,
       versionId: s.version.id,
     });
-    const guestToken = await issueGuestToken(deps, thread.id, s.link.id);
+    const guestToken =
+      writer.kind === 'guest' ? await issueGuestToken(deps, thread.id, s.link.id) : undefined;
     return c.json(
       {
-        thread: sharedThread(thread, s.version.number),
+        thread: sharedThread(thread, s.version.number, shareUser(c)?.id),
         comment_id: thread.id,
         guest_token: guestToken,
       },
@@ -419,11 +513,13 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
     await limitNewComment(c, s);
     await getSharedComment(deps.db.db, shareScopeOf(s), id);
     const { guest_name, body } = c.req.valid('json');
-    const { thread, comment } = await addReply(deps, guestWriter(s, guest_name), id, body);
-    const guestToken = await issueGuestToken(deps, comment.id, s.link.id);
+    const writer = shareWriter(c, s, guest_name);
+    const { thread, comment } = await addReply(deps, writer, id, body);
+    const guestToken =
+      writer.kind === 'guest' ? await issueGuestToken(deps, comment.id, s.link.id) : undefined;
     return c.json(
       {
-        thread: sharedThread(thread, s.version.number),
+        thread: sharedThread(thread, s.version.number, shareUser(c)?.id),
         comment_id: comment.id,
         guest_token: guestToken,
       },
@@ -440,8 +536,8 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
     await getSharedComment(deps.db.db, shareScopeOf(s), id);
     const guestToken = c.req.valid('header')[GUEST_TOKEN_HEADER];
     const { body } = c.req.valid('json');
-    const { comment } = await editComment(deps, guestChanger(s, guestToken), id, body);
-    return c.json(sharedComment(comment), 200, noStore);
+    const { comment } = await editComment(deps, shareChanger(c, s, guestToken), id, body);
+    return c.json(sharedComment(comment, shareUser(c)?.id), 200, noStore);
   });
 
   api.openapi(guestDeleteRoute, async (c) => {
@@ -451,7 +547,7 @@ export function registerSharePublicRoutes(api: OpenAPIHono<AppEnv>): void {
     await limitChange(c, s);
     await getSharedComment(deps.db.db, shareScopeOf(s), id);
     const guestToken = c.req.valid('header')[GUEST_TOKEN_HEADER];
-    await deleteComment(deps, guestChanger(s, guestToken), id);
+    await deleteComment(deps, shareChanger(c, s, guestToken), id);
     return c.body(null, 204, noStore);
   });
 }
