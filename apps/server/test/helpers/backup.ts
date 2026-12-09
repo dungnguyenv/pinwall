@@ -12,6 +12,7 @@ import { BACKUP_LEASE } from '../../src/domain/blobs.ts';
 import { addReply, type CommentActor, createThread } from '../../src/domain/comments.ts';
 import { deleteArtifact } from '../../src/domain/deletion.ts';
 import { createProject } from '../../src/domain/projects.ts';
+import { saveShare } from '../../src/domain/saved-shares.ts';
 import { createShareLink } from '../../src/domain/shares.ts';
 import type { FixedClock } from '../../src/lib/clock.ts';
 import { newId } from '../../src/lib/ids.ts';
@@ -56,7 +57,7 @@ export interface Seeded {
  * - project "Ảnh", where Bình, an IdP member without a session, is a viewer, holding in its folder
  *   "Cưới" an artifact tagged "đồ án": version 1 with an HTML page, a 5 MB random image, a stylesheet and
  *   `notes/secret.txt`, then version 2 with the page changed, `notes/` dropped and the rest shared;
- * - a thread on version 1 with one reply, a password share link, a view, a content grant;
+ * - a thread on version 1 with one reply, a saved password share link, a view, a content grant;
  * - a second artifact published and then deleted, which leaves a tombstone;
  * - one stored blob (row and object) that nothing references.
  */
@@ -140,12 +141,18 @@ export async function seedInstallation(ctx: TestContext): Promise<Seeded> {
   });
   await addReply(deps, member, thread.id, 'Đã sửa ở bản sau');
   const sharePassword = 'mở cửa giúp tôi';
-  const { token: shareToken } = await createShareLink(deps, owner, artifactId, {
+  const { row: share, token: shareToken } = await createShareLink(deps, owner, artifactId, {
     versionId: null,
     password: sharePassword,
     expiresAt: null,
     allowComments: true,
   });
+  await saveShare(
+    deps,
+    { link: share, artifact: second.artifact, version: second.version, locked: false },
+    owner.id,
+    shareToken,
+  );
   await recordView(deps, owner.id, artifactId);
   await createGrant(deps, { versionId: second.version.id, mode: 'review', user: owner });
 

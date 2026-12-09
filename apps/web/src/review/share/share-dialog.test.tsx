@@ -57,6 +57,7 @@ function serveShares(o: { links?: ShareLink[] } = {}) {
         link,
         token: state.token,
         url: `http://localhost:3000/s/${state.token}`,
+        viewer_url: `http://localhost:3000/s/${state.token}${link.allow_comments ? '' : '?view=1'}`,
       };
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -136,7 +137,7 @@ test('creates a public link to the latest version and shows it once', async () =
   await within(dialog).findByText('Latest version', {}, TIMEOUT);
   await user.click(within(dialog).getByRole('button', { name: 'Create link' }));
 
-  const url = `http://localhost:3000/s/${shares.token}`;
+  const url = `http://localhost:3000/s/${shares.token}?view=1`;
   const result = await screen.findByRole('dialog', { name: 'Link created' }, TIMEOUT);
   expect(shares.created).toEqual([
     { version_id: null, password: null, expires_at: null, allow_comments: false },
@@ -218,7 +219,7 @@ test('a per-version password link with expiry and comments', async () => {
   const comments = within(dialog).getByRole('switch', { name: 'Allow comments' });
   expect(comments).toHaveAttribute('aria-checked', 'false');
   expect(comments).toHaveAccessibleDescription(
-    'People with the link can read comments and add their own under a name they choose.',
+    'People with the link can read comments and add their own with their account or a guest name.',
   );
   await user.click(comments);
   expect(comments).toHaveAttribute('aria-checked', 'true');

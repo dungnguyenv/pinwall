@@ -102,10 +102,16 @@ describe.each([
     return (await ctx.request(r.headers.get('location') ?? '')).text();
   }
 
-  test('a browser opens read-only links in the share viewer and can still open the original', async () => {
+  test('a read-only link keeps its raw redirect and can also open the share viewer', async () => {
     const { artifact } = await publish({ 'index.html': HTML });
     const { token } = await share(artifact.id);
-    const page = await open(token, { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' });
+    const headers = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+    const legacy = await open(token, headers);
+    expect(legacy.status).toBe(302);
+    const legacyFile = await ctx.request(legacy.headers.get('location') ?? '');
+    expect(Buffer.from(await legacyFile.arrayBuffer())).toEqual(HTML);
+
+    const page = await ctx.request(`/s/${token}?view=1`, { headers });
     expect(page.status).toBe(200);
     expect(await page.text()).toBe(SPA);
     expect(page.headers.get('cache-control')).toBe('no-store');

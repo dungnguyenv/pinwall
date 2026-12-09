@@ -15,6 +15,7 @@ import {
   listShareLinks,
   revokeShareLink,
   shareUrl,
+  shareViewerUrl,
   toShareLinks,
 } from '../domain/shares.ts';
 import { scopeOf } from '../domain/spaces.ts';
@@ -78,7 +79,8 @@ const createLinkRoute = createRoute({
   },
   responses: {
     201: {
-      description: 'The new link, its token and its URL',
+      description:
+        'The new link, its token, its original URL and the URL that always opens the share viewer',
       content: { 'application/json': { schema: CreatedShareLink } },
     },
     400: error(
@@ -140,7 +142,9 @@ export function registerShareRoutes(api: OpenAPIHono<AppEnv>): void {
     const [link] = await toShareLinks(deps, [row]);
     // Its version was deleted, taking the link along, the moment it was made.
     if (link === undefined) throw gone(t('version.gone'));
-    return c.json({ link, token, url: shareUrl(deps.config, token) }, 201, noStore);
+    const url = shareUrl(deps.config, token);
+    const viewerUrl = link.allow_comments ? url : shareViewerUrl(deps.config, token);
+    return c.json({ link, token, url, viewer_url: viewerUrl }, 201, noStore);
   });
 
   api.openapi(revokeRoute, async (c) => {

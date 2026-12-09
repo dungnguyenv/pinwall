@@ -738,7 +738,7 @@
   "web.share.badge.comments": "评论",
   "web.share.badge.password": "密码",
   "web.share.comments": "允许评论",
-  "web.share.commentsHint": "拿到链接的人可以阅读评论，并用自己选择的名字添加评论。",
+  "web.share.commentsHint": "拿到链接的人可以阅读评论，并使用自己的账户或访客昵称发表评论。",
   "web.share.create": "创建链接",
   "web.share.createdTitle": "链接已创建",
   "web.share.done": "完成",

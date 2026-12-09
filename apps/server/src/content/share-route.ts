@@ -24,8 +24,8 @@ import { contentUrl } from './grants.ts';
  * 2. a link that cannot be opened answers an HTML page (404, or 410 for one revoked, expired or
  *    deleted), whatever the client accepts: people follow these links;
  * 3. its last use is recorded;
- * 4. an HTML navigation, a locked link, or one open to comments gets the share viewer;
- * 5. other clients asking for a read-only link still get a raw redirect.
+ * 4. a link with `?view=1`, a locked link, or one open to comments gets the share viewer;
+ * 5. a plain read-only link redirects to the original content.
  * `/s/:token/original` makes the same checks, sends a locked link to `/s/:token` (the password
  * page, whose unlock cookie also covers this path), and redirects any other link to a new raw
  * grant, so a link with comments, whose viewer frames a review grant with the annotator, still
@@ -38,10 +38,7 @@ export function mountShareLinks(app: Hono<AppEnv>): void {
     if (state instanceof Response) return state;
     await touchShareLink(c.var.deps, state.link);
 
-    const browserPage = (c.req.header('Accept') ?? '')
-      .split(',')
-      .some((type) => type.split(';')[0]?.trim().toLowerCase() === 'text/html');
-    if (browserPage || state.locked || state.link.allow_comments === 1) {
+    if (c.req.query('view') === '1' || state.locked || state.link.allow_comments === 1) {
       await next();
       c.res.headers.set('Cache-Control', 'no-store');
       return;

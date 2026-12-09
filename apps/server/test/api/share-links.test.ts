@@ -105,6 +105,7 @@ describe.each(dialects)('share links on %s', (dialect) => {
         revoked_at: null,
       },
     });
+    expect(CreatedShareLink.parse(body).viewer_url).toBe(`${body.url}?view=1`);
     expect(CreatedShareLink.parse(body).link).toEqual({
       id: body.link.id,
       artifact_id: id,

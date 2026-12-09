@@ -73,14 +73,14 @@ test('a read-only share can be saved after login and opens the same version in r
         expected_version_id: v1.version_id,
       },
     );
-    const share = await apiCall<{ url: string }>(
+    const share = await apiCall<{ viewer_url: string }>(
       owner,
       'POST',
       `/api/v1/artifacts/${artifactId}/share-links`,
       { version_id: v1.version_id },
     );
     expect(share.status).toBe(201);
-    shareUrl = share.json.url;
+    shareUrl = share.json.viewer_url;
   } finally {
     await owner.close();
   }

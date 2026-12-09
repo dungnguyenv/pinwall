@@ -7,7 +7,7 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.ts';
 import { gone } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import type { ShareState } from './share-access.ts';
-import { shareUrl } from './shares.ts';
+import { shareViewerUrl } from './shares.ts';
 import { rolesIn, scopeForUser } from './spaces.ts';
 
 const Cursor = z.object({ at: z.number().int(), id: z.string() });
@@ -122,7 +122,7 @@ export async function listSavedShares(
       if (row.revoked_at === null && (row.expires_at === null || row.expires_at > now)) {
         try {
           const token = decryptString(tokenKey(deps, userId, row.share_link_id), row.sealed_token);
-          url = shareUrl(deps.config, token);
+          url = shareViewerUrl(deps.config, token);
         } catch {
           deps.logger.warn('A saved share link could not be decrypted');
         }

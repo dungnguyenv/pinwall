@@ -194,7 +194,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('a locked link asks for the password, then reloads the link', async () => {
+test('a locked viewer link asks for the password, then reloads the same viewer URL', async () => {
   shareFails(401, 'unauthorized', 'Enter the password to open this link.', {
     password_required: true,
   });
@@ -206,7 +206,7 @@ test('a locked link asks for the password, then reloads the link', async () => {
     }),
   );
   const assign = vi.spyOn(browser, 'assign').mockImplementation(() => {});
-  const { user } = renderRoute('/s/tok', { me: null });
+  const { user } = renderRoute('/s/tok?view=1', { me: null });
 
   expect(
     await screen.findByRole('heading', { level: 1, name: 'This link is protected' }, TIMEOUT),
@@ -215,7 +215,7 @@ test('a locked link asks for the password, then reloads the link', async () => {
   await user.type(screen.getByLabelText('Password'), 'Mật khẩu 1');
   await user.click(screen.getByRole('button', { name: 'Unlock' }));
 
-  await waitFor(() => expect(assign).toHaveBeenCalledWith('/s/tok'), TIMEOUT);
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/s/tok?view=1'), TIMEOUT);
   expect(sent).toEqual({ password: 'Mật khẩu 1' });
 });
 

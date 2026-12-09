@@ -53,7 +53,13 @@ export const CreateShareLinkRequest = z.object({
 export type CreateShareLinkRequest = z.infer<typeof CreateShareLinkRequest>;
 
 /** A new share link with its token and URL, shown only this once. */
-export const CreatedShareLink = z.object({ link: ShareLink, token: z.string(), url: z.string() });
+export const CreatedShareLink = z.object({
+  link: ShareLink,
+  token: z.string(),
+  url: z.string(),
+  /** Always opens the viewer, even when `url` redirects to the raw content. */
+  viewer_url: z.string().optional(),
+});
 export type CreatedShareLink = z.infer<typeof CreatedShareLink>;
 
 /**

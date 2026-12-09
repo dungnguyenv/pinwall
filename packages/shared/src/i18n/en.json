@@ -701,7 +701,7 @@
   "web.share.expiry.7": "In 7 days",
   "web.share.expiry.30": "In 30 days",
   "web.share.comments": "Allow comments",
-  "web.share.commentsHint": "People with the link can read comments and add their own under a name they choose.",
+  "web.share.commentsHint": "People with the link can read comments and add their own with their account or a guest name.",
   "web.share.create": "Create link",
   "web.share.createdTitle": "Link created",
   "web.share.urlOnce": "Copy this link now. Pinwall keeps only a fingerprint of it and can't show it again.",
