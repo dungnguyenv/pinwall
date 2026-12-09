@@ -20,7 +20,7 @@ function slowCatalog(catalog: object) {
   return { load: () => loaded, arrive: () => arrive() };
 }
 
-test('with English alone the app starts in English whatever the browser asks', async () => {
+test('the app starts in English when no catalog matches the browser', async () => {
   browserPrefers('de-DE');
   await startLanguage();
   expect(i18n.language).toBe('en');

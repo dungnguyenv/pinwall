@@ -94,7 +94,7 @@ function namesRegion(tag: string): boolean {
  * turn, so someone who prefers German, then Chinese, gets Chinese ahead of English when there is
  * no German. A language serves a preference when both have the same language and script once
  * the likely ones are filled in: `zh`, `zh-CN` and `zh-Hans-CN` are all Simplified Chinese and get
- * `zh-CN`, while `zh-TW`, Traditional Chinese, does not. Of several, the one for the same region
+ * `zh-Hans`, while `zh-TW`, Traditional Chinese, does not. Of several, the one for the same region
  * wins, then the one that names no region: `en-GB` gets `en`.
  */
 export function matchLanguage(
@@ -147,7 +147,7 @@ export function chosenLanguage(): string {
 
 /**
  * `tag`'s name in its own language, as someone who reads it looks for it: "English", "Deutsch",
- * "中文（中国）". Capitalized the way the language capitalizes, since a list item starts a line;
+ * "简体中文". Capitalized the way the language capitalizes, since a list item starts a line;
  * the tag itself where the browser has no name for it.
  */
 export function languageName(tag: string): string {

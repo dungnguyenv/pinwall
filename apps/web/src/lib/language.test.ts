@@ -21,34 +21,34 @@ function browserPrefers(...languages: string[]) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
 }
 
-test('no translation ships yet: English is the only language', () => {
-  expect(availableLanguages()).toEqual(['en']);
+test('English and Simplified Chinese ship with the app', () => {
+  expect(availableLanguages()).toEqual(['en', 'zh-Hans']);
 });
 
 test('a catalog beside English is available, after English', () => {
-  addCatalog('zh-CN', async () => ({}));
+  addCatalog('fr', async () => ({}));
   addCatalog('de');
-  expect(availableLanguages()).toEqual(['en', 'de', 'zh-CN']);
+  expect(availableLanguages()).toEqual(['en', 'de', 'fr', 'zh-Hans']);
 });
 
 test.each([
-  [['zh-CN'], 'zh-CN'],
-  [['zh'], 'zh-CN'],
-  [['zh-Hans-CN'], 'zh-CN'],
-  [['zh-hans-cn'], 'zh-CN'],
-  [['zh-Hans'], 'zh-CN'],
+  [['zh-CN'], 'zh-Hans'],
+  [['zh'], 'zh-Hans'],
+  [['zh-Hans-CN'], 'zh-Hans'],
+  [['zh-hans-cn'], 'zh-Hans'],
+  [['zh-Hans'], 'zh-Hans'],
   // Traditional Chinese is another script: English rather than characters the reader may not want.
   [['zh-TW'], undefined],
   [['zh-Hant'], undefined],
   [['en-GB'], 'en'],
   [['en'], 'en'],
   // Each preference in turn: Chinese, the second choice, before English, the third.
-  [['de-DE', 'zh-CN', 'en'], 'zh-CN'],
+  [['de-DE', 'zh-CN', 'en'], 'zh-Hans'],
   [['fr', 'de'], undefined],
   // Tags that are not tags are passed over.
-  [['', 'not a tag', 'zh'], 'zh-CN'],
-])('matchLanguage(%j) against en and zh-CN is %j', (preferred, match) => {
-  expect(matchLanguage(preferred, ['en', 'zh-CN'])).toBe(match);
+  [['', 'not a tag', 'zh'], 'zh-Hans'],
+])('matchLanguage(%j) against en and zh-Hans is %j', (preferred, match) => {
+  expect(matchLanguage(preferred, ['en', 'zh-Hans'])).toBe(match);
 });
 
 test('of several catalogs for a language, the same region wins, then the one without a region', () => {
@@ -116,7 +116,7 @@ test('a catalog keeps only the strings the web app renders', async () => {
 test('each language is named in its own language', () => {
   expect(languageName('en')).toBe('English');
   expect(languageName('de')).toBe('Deutsch');
-  expect(languageName('zh-CN')).toBe('中文（中国）');
+  expect(languageName('zh-Hans')).toBe('简体中文');
   // French writes language names in lower case; first in a list, it takes a capital.
   expect(languageName('fr')).toBe('Français');
   expect(languageName('not a tag')).toBe('not a tag');

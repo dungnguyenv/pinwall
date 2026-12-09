@@ -2,6 +2,14 @@
 
 Every release of Pinwall, newest first. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Simplified Chinese translation** ([#6](https://github.com/dungnguyenv/pinwall/issues/6)).
+  The web app can show its pages in Simplified Chinese (`zh-Hans`), following the browser's language
+  or the choice under Settings → Profile → Language. Strings not translated yet fall back to English.
+
 ## 1.7.0
 
 ### Upgrading from 1.6

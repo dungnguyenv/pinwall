@@ -47,7 +47,7 @@ test('dates and numbers follow the language on screen, not the browser', async (
   expect(formatNumber(1_234_567)).toBe('1.234.567');
   expect(formatRelativeTime(now - 26 * 3_600_000, now)).toBe('gestern');
 
-  await i18n.changeLanguage('zh-CN');
+  await i18n.changeLanguage('zh-Hans');
   expect(formatDate(Date.UTC(2026, 10, 10, 12))).toBe('2026年11月10日');
 
   await i18n.changeLanguage('en');
