@@ -137,3 +137,11 @@ export const GuestCreated = z.object({
   guest_token: z.string(),
 });
 export type GuestCreated = z.infer<typeof GuestCreated>;
+
+/** Share comments can instead be written under the browser session's account. */
+export const ShareThreadRequest = GuestThreadRequest.partial({ guest_name: true });
+export type ShareThreadRequest = z.infer<typeof ShareThreadRequest>;
+export const ShareReplyRequest = GuestReplyRequest.partial({ guest_name: true });
+export type ShareReplyRequest = z.infer<typeof ShareReplyRequest>;
+export const ShareCommentCreated = GuestCreated.partial({ guest_token: true });
+export type ShareCommentCreated = z.infer<typeof ShareCommentCreated>;

@@ -102,6 +102,25 @@ describe.each([
     return (await ctx.request(r.headers.get('location') ?? '')).text();
   }
 
+  test('a read-only link keeps its raw redirect and can also open the share viewer', async () => {
+    const { artifact } = await publish({ 'index.html': HTML });
+    const { token } = await share(artifact.id);
+    const headers = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+    const legacy = await open(token, headers);
+    expect(legacy.status).toBe(302);
+    const legacyFile = await ctx.request(legacy.headers.get('location') ?? '');
+    expect(Buffer.from(await legacyFile.arrayBuffer())).toEqual(HTML);
+
+    const page = await ctx.request(`/s/${token}?view=1`, { headers });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe(SPA);
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    const original = await openOriginal(token);
+    expect(original.status).toBe(302);
+    const file = await ctx.request(original.headers.get('location') ?? '');
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(HTML);
+  });
+
   test('/s/:token redirects to a fresh raw grant served byte-for-byte', async () => {
     const html = Buffer.concat([
       Buffer.from([0xef, 0xbb, 0xbf]),

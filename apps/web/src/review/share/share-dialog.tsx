@@ -135,7 +135,7 @@ export function ShareDialog({
             <span>{t('web.share.urlOnce')}</span>
           </p>
           <div ref={urlBox}>
-            <CopyField label={t('web.share.link')} value={created.url} mono />
+            <CopyField label={t('web.share.link')} value={created.viewer_url ?? created.url} mono />
           </div>
           <div className="flex flex-col gap-1">
             <LinkTitle link={created.link} now={now} />

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { apiCall, bootstrap, publishInline } from '../support/in-page-api.ts';
+import { apiCall, bootstrap, OWNER, publishInline } from '../support/in-page-api.ts';
 import { reviewServer } from '../support/review-servers.ts';
 
 declare global {
@@ -23,6 +23,121 @@ const PAGE = (color: string) => `<!doctype html>
   </body>
 </html>
 `;
+
+test('the artifact can return focus to the review keyboard shortcuts', async ({
+  page,
+  context,
+}) => {
+  const api = await context.newPage();
+  await bootstrap(api, reviewServer(test.info().project.name));
+  const version = await publishInline(api, {
+    'index.html': PAGE('#222222').replace('</body>', '<label>Coupon <input></label></body>'),
+  });
+
+  await page.goto(`/a/${version.artifact_id}`);
+  await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
+  const frame = page.frameLocator('iframe[sandbox]');
+  const input = frame.getByRole('textbox', { name: 'Coupon' });
+  const hint = page.getByText(/Return to review controls/);
+  await expect(hint).not.toBeVisible();
+
+  await input.click();
+  await expect(hint).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+
+  await page.keyboard.press('Alt+Shift+KeyR');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(hint).not.toBeVisible();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
+test('a read-only share can be saved after login and opens the same version in review', async ({
+  browser,
+  page,
+}) => {
+  const owner = await browser.newPage();
+  const server = reviewServer(test.info().project.name);
+  let shareUrl: string;
+  let artifactId: string;
+  try {
+    await bootstrap(owner, server);
+    const v1 = await publishInline(owner, { 'index.html': PAGE('#222222') });
+    artifactId = v1.artifact_id;
+    await publishInline(
+      owner,
+      { 'index.html': PAGE('#c00000') },
+      {
+        artifact_id: artifactId,
+        expected_version_id: v1.version_id,
+      },
+    );
+    const share = await apiCall<{ viewer_url: string }>(
+      owner,
+      'POST',
+      `/api/v1/artifacts/${artifactId}/share-links`,
+      { version_id: v1.version_id },
+    );
+    expect(share.status).toBe(201);
+    shareUrl = share.json.viewer_url;
+  } finally {
+    await owner.close();
+  }
+
+  await page.goto(shareUrl);
+  await expect(
+    page.frameLocator('iframe[sandbox]').getByRole('heading', { name: 'Pricing' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.getByLabel('Password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(shareUrl);
+  const review = page.getByRole('link', { name: 'Open review' });
+  await expect(review).toHaveAttribute('href', `/a/${artifactId}/v/1`);
+  await page.getByRole('button', { name: 'Save share link' }).click();
+  await page.getByRole('link', { name: 'View saved links' }).click();
+  const saved = page.getByRole('main').getByRole('link', { name: 'Pricing' });
+  await expect(saved).toHaveAttribute('href', shareUrl);
+  await page.getByRole('button', { name: 'Remove saved link for Pricing' }).click();
+  await expect(page.getByText('No saved share links')).toBeVisible();
+});
+
+test('an artifact external action can be configured, opened from the review controls and removed', async ({
+  page,
+}) => {
+  await bootstrap(page, reviewServer(test.info().project.name));
+  const version = await publishInline(page, { 'index.html': PAGE('#222222') });
+  const href = 'https://example.test/request-review';
+  await page.goto(`/a/${version.artifact_id}`);
+  const configure = async () => {
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Configure external action…' }).click();
+    return page.getByRole('dialog', { name: 'External action' });
+  };
+  const dialog = await configure();
+  await dialog.getByRole('textbox', { name: 'Button label' }).fill('Request review');
+  await dialog.getByRole('textbox', { name: 'Destination URL' }).fill(href);
+  await dialog.getByRole('button', { name: 'Save action' }).click();
+
+  const action = page.getByRole('link', { name: 'Request review' });
+  await expect(action).toHaveAttribute('href', href);
+  await expect(action).toHaveAttribute('target', '_blank');
+  await expect(action).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Request review' })).toHaveAttribute(
+    'href',
+    href,
+  );
+  await page.keyboard.press('Escape');
+  const editing = await configure();
+  await editing.getByRole('button', { name: 'Remove action' }).click();
+  await expect(editing).not.toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Request review' })).not.toBeVisible();
+});
 
 /** Collects the Content Security Policy reports the page logs to its console, frames included. */
 function cspErrors(page: Page): string[] {

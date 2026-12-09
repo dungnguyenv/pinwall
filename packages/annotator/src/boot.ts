@@ -13,6 +13,7 @@ import {
   type PageToViewerMessage,
   PROTOCOL_VERSION,
   READ_ONLY_ATTRIBUTE,
+  RETURN_TO_REVIEW_KEYS,
   type ViewerToPageMessage,
 } from '@pinwall/shared/protocol';
 import { elementAnchor, pointAnchor, textAnchor } from './anchors.ts';
@@ -133,6 +134,7 @@ export function boot(win: Window, opts: BootOptions): Annotator | null {
 
   /** The mode the viewer asked for; a read-only page stays in browse mode whatever it is. */
   let mode: 'browse' | 'comment' = 'browse';
+  let returnFocus = false;
   /**
    * The page takes no comments: read from its root element whenever `ready` or `navigated` names
    * the page, so it holds as the viewer was told until the next of them.
@@ -272,6 +274,7 @@ export function boot(win: Window, opts: BootOptions): Annotator | null {
     switch (msg.type) {
       case 'set-mode':
         mode = msg.mode;
+        returnFocus = msg.returnFocus === true;
         if (!commenting()) {
           swallowClick = false;
           overlay?.hover(null);
@@ -421,6 +424,30 @@ export function boot(win: Window, opts: BootOptions): Annotator | null {
   );
   const capture = { capture: true };
   const passive = { capture: true, passive: true };
+  listen(
+    'keydown',
+    (event: KeyboardEvent) => {
+      // Option can change the character on macOS, so also recognize the physical key.
+      const letter = RETURN_TO_REVIEW_KEYS[2];
+      if (
+        !returnFocus ||
+        !announced ||
+        !isTrusted(event) ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        !event.altKey ||
+        !event.shiftKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        (event.key.toLowerCase() !== letter && event.code !== 'KeyR')
+      )
+        return;
+      preventDefault(event);
+      post({ pinwall: 1, type: 'return-focus', frameId });
+    },
+    {},
+  );
   listen('click', onClick, capture);
   listen('auxclick', onAuxClick, capture);
   listen('mouseup', onMouseUp, capture);

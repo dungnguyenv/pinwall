@@ -89,9 +89,10 @@ export const qk = {
   threads: (scope: ThreadScope) =>
     scope.kind === 'artifact'
       ? (['threads', 'artifact', scope.artifactId] as const)
-      : (['threads', 'share', scope.token] as const),
+      : (['threads', 'share', scope.token, scope.userId] as const),
   shareLinks: (id: string) => ['share-links', id] as const,
   shareInfo: (token: string) => ['share', 'info', token] as const,
+  savedShares: ['saved-shares'] as const,
   /** The files that changed between two versions; `null` while a side is not chosen. */
   diff: (id: string, from: number | null, to: number | null) => ['diff', id, from, to] as const,
   /** The unified diff of one text file between two versions. */

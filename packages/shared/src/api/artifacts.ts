@@ -39,6 +39,30 @@ export type VersionFile = z.infer<typeof VersionFile>;
 export const VersionFileList = page(VersionFile);
 export type VersionFileList = z.infer<typeof VersionFileList>;
 
+export const EXTERNAL_ACTION_LABEL_MAX = 64;
+export const EXTERNAL_ACTION_URL_MAX = 2048;
+
+export const ExternalActionUrl = wellFormed(z.string().trim().max(EXTERNAL_ACTION_URL_MAX)).refine(
+  (text) => {
+    if (!/^https?:\/\//i.test(text)) return false;
+    try {
+      const url = new URL(text);
+      return (
+        (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      );
+    } catch {
+      return false;
+    }
+  },
+);
+
+/** A browser navigation chosen by someone who may edit the artifact. */
+export const ExternalAction = z.object({
+  label: wellFormed(z.string().trim().min(1).max(EXTERNAL_ACTION_LABEL_MAX)),
+  url: ExternalActionUrl,
+});
+export type ExternalAction = z.infer<typeof ExternalAction>;
+
 /** An artifact with its current version. The links live on the app origin and never change. */
 export const ArtifactSummary = z.object({
   id: z.string(),
@@ -65,6 +89,7 @@ export const ArtifactSummary = z.object({
   }),
   /** The folder of the project the artifact is in; `null` at the top of the project. */
   folder: z.object({ id: z.string(), name: z.string() }).nullable(),
+  external_action: ExternalAction.optional(),
   /**
    * Whether the caller may rename, retag, move or delete the artifact. Sent only in `personal`
    * mode.
@@ -86,6 +111,7 @@ export const UpdateArtifactRequest = z.object({
   project_id: z.string().optional(),
   tags: z.array(wellFormed(z.string())).max(20).optional(),
   folder_id: z.string().min(1).max(100).nullable().optional(),
+  external_action: ExternalAction.nullable().optional(),
 });
 export type UpdateArtifactRequest = z.infer<typeof UpdateArtifactRequest>;
 

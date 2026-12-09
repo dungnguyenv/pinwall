@@ -18,13 +18,13 @@ const RESTORE_TIMEOUT_MS = 60_000;
 
 type Dump = Awaited<ReturnType<typeof dumpLogical>>;
 
-/** `dump` without what `0005_folders` added: its table and `artifacts.folder_id`. */
-function withoutFolders(dump: Dump): Partial<Dump> {
-  const { folders, ...rest } = dump;
+/** The tables and columns a 1.4 installation could have written. */
+function asV14(dump: Dump): Partial<Dump> {
+  const { folders, saved_shares, ...rest } = dump;
   return {
     ...rest,
     artifacts: rest.artifacts.map((row) => {
-      const { folder_id, ...v14 } = row as Record<string, unknown>;
+      const { folder_id, external_action, ...v14 } = row as Record<string, unknown>;
       return v14;
     }),
   };
@@ -32,7 +32,7 @@ function withoutFolders(dump: Dump): Partial<Dump> {
 
 /** `dump` without what `0003_spaces` and later added: their tables and their columns. */
 function withoutSpaces(dump: Dump): Partial<Dump> {
-  const { project_members, instance_settings, ...rest } = withoutFolders(dump) as Dump;
+  const { project_members, instance_settings, ...rest } = asV14(dump) as Dump;
   return {
     ...rest,
     users: rest.users.map((row) => {
@@ -94,6 +94,7 @@ describe.each(dialects)('restore of older archives on %s', (dialect) => {
 
       expect(await db.selectFrom('project_members').selectAll().execute()).toEqual([]);
       expect(await db.selectFrom('instance_settings').selectAll().execute()).toEqual([]);
+      expect(await db.selectFrom('saved_shares').selectAll().execute()).toEqual([]);
       const users = await db
         .selectFrom('users')
         .select(['share_approved', 'quota_bytes', 'quota_artifacts'])
@@ -151,12 +152,14 @@ describe.each(dialects)('restore of older archives on %s', (dialect) => {
 
       const { db } = dst.deps.db;
       expect(await db.selectFrom('folders').selectAll().execute()).toEqual([]);
-      const artifacts = await db.selectFrom('artifacts').select('folder_id').execute();
+      expect(await db.selectFrom('saved_shares').selectAll().execute()).toEqual([]);
+      const artifacts = await db
+        .selectFrom('artifacts')
+        .select(['folder_id', 'external_action'])
+        .execute();
       expect(artifacts.length).toBeGreaterThan(0);
-      expect(artifacts).toEqual(artifacts.map(() => ({ folder_id: null })));
-      expect(withoutFolders(await dumpLogical(dst.deps))).toEqual(
-        withoutFolders(await dumpLogical(src.deps)),
-      );
+      expect(artifacts).toEqual(artifacts.map(() => ({ folder_id: null, external_action: null })));
+      expect(asV14(await dumpLogical(dst.deps))).toEqual(asV14(await dumpLogical(src.deps)));
     },
     RESTORE_TIMEOUT_MS,
   );

@@ -88,7 +88,15 @@ test('migrate applies the migrations and exits', async () => {
   expect(logLines(output.stdout)).toContainEqual(
     expect.objectContaining({
       msg: 'migrated',
-      applied: ['0001_initial', '0002_publishing', '0003_spaces', '0004_everyone', '0005_folders'],
+      applied: [
+        '0001_initial',
+        '0002_publishing',
+        '0003_spaces',
+        '0004_everyone',
+        '0005_folders',
+        '0006_saved_shares',
+        '0007_artifact_action',
+      ],
     }),
   );
 

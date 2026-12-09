@@ -121,8 +121,7 @@ async function approve(admin: Page, name: string): Promise<void> {
 }
 
 /**
- * Opens the Share dialog of the artifact on screen, makes a link and returns its address. A link
- * that allows comments opens the share viewer; one that does not redirects to the raw page.
+ * Opens the Share dialog of the artifact on screen, makes a link and returns its address.
  */
 async function createShareLink(page: Page, options: { comments?: boolean } = {}): Promise<string> {
   await page.getByRole('button', { name: t('web.review.share'), exact: true }).click();

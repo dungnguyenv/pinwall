@@ -1,5 +1,6 @@
+import { RETURN_TO_REVIEW_KEYS } from '@pinwall/shared/protocol';
 import { useTranslation } from 'react-i18next';
-import { Dialog, Kbd } from '../../ui/index.ts';
+import { Dialog, formatShortcut, Kbd } from '../../ui/index.ts';
 import { REVIEW_SHORTCUTS } from './shortcuts.ts';
 
 /** Every key of the review screen with what it does, from the same list the handler uses. */
@@ -16,7 +17,7 @@ export function ShortcutsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t('web.shortcuts.title')}
-      description={t('web.shortcuts.frameNote')}
+      description={t('web.shortcuts.frameNote', { keys: formatShortcut(RETURN_TO_REVIEW_KEYS) })}
       size="sm"
     >
       <dl className="flex flex-col">

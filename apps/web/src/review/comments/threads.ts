@@ -11,7 +11,7 @@ import type { Comment, CommentThread, LiveEvent } from '../../api/dto.ts';
 /** Whose threads a cache holds: a member's view of an artifact, or what one share link shows. */
 export type ThreadScope =
   | { kind: 'artifact'; artifactId: string }
-  | { kind: 'share'; token: string };
+  | { kind: 'share'; token: string; userId?: string };
 
 export type ThreadFilter = 'open' | 'resolved' | 'all';
 

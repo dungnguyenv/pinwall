@@ -28,6 +28,7 @@ export interface Database {
   blobs: BlobsTable;
   content_grants: ContentGrantsTable;
   share_links: ShareLinksTable;
+  saved_shares: SavedSharesTable;
   comments: CommentsTable;
   leases: LeasesTable;
   tombstones: TombstonesTable;
@@ -213,6 +214,8 @@ export interface ArtifactsTable {
    * project. Always a folder of `project_id`.
    */
   folder_id: string | null;
+  /** The configured action as JSON, or null for artifacts without one. */
+  external_action: Generated<string | null>;
 }
 
 export interface ArtifactTagsTable {
@@ -294,6 +297,14 @@ export interface ShareLinksTable {
   created_at: Fixed<number>;
   last_used_at: number | null;
   revoked_at: number | null;
+}
+
+export interface SavedSharesTable {
+  user_id: Fixed<string>;
+  share_link_id: Fixed<string>;
+  artifact_name: string;
+  sealed_token: string;
+  saved_at: Fixed<number>;
 }
 
 export type CommentStatus = 'open' | 'resolved';

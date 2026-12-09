@@ -1,3 +1,4 @@
+import type { ExternalAction } from '@pinwall/shared';
 import type { Updateable } from 'kysely';
 import type { ArtifactRow, ArtifactsTable } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
@@ -30,7 +31,13 @@ export async function updateArtifact(
   deps: AppDeps,
   scope: Scope,
   id: string,
-  p: { name?: string; projectId?: string; tags?: readonly string[]; folderId?: string | null },
+  p: {
+    name?: string;
+    projectId?: string;
+    tags?: readonly string[];
+    folderId?: string | null;
+    externalAction?: ExternalAction | null;
+  },
 ): Promise<ArtifactRow> {
   const { db, dialect } = deps.db;
   const tags = p.tags === undefined ? undefined : normalizeTags(p.tags);
@@ -46,6 +53,10 @@ export async function updateArtifact(
     const patch: Updateable<ArtifactsTable> = {};
 
     if (p.name !== undefined && p.name !== current.name) patch.name = p.name;
+    if (p.externalAction !== undefined) {
+      const stored = p.externalAction === null ? null : JSON.stringify(p.externalAction);
+      if (stored !== current.external_action) patch.external_action = stored;
+    }
 
     if (p.projectId !== undefined && p.projectId !== current.project_id) {
       const project = await whereVisible(

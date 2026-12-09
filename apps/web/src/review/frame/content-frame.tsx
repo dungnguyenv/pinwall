@@ -1,6 +1,8 @@
-import type { CSSProperties } from 'react';
+import { RETURN_TO_REVIEW_KEYS } from '@pinwall/shared/protocol';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../ui/cn.ts';
+import { formatShortcut } from '../../ui/kbd.tsx';
 import type { FrameBox } from './device.ts';
 import { PointOverlay } from './point-overlay.tsx';
 import { CONTENT_ALLOW, CONTENT_SANDBOX } from './sandbox.ts';
@@ -23,6 +25,7 @@ export function ContentFrame({
   onPicked,
   onPinClicked,
   overlayNote = true,
+  returnFocusHint = false,
   className,
 }: {
   bridge: FrameBridge;
@@ -33,9 +36,40 @@ export function ContentFrame({
   onPicked(p: PickedAnchor): void;
   onPinClicked(id: string): void;
   overlayNote?: boolean;
+  returnFocusHint?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [focused, setFocused] = useState(false);
+  const frameRef = useCallback(
+    (el: HTMLIFrameElement | null) => {
+      frame.current = el;
+      bridge.frameRef(el);
+    },
+    [bridge.frameRef],
+  );
+  useEffect(() => {
+    if (!returnFocusHint) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () =>
+      setFocused(frame.current !== null && document.activeElement === frame.current);
+    // Window blur happens before the browser publishes the iframe as activeElement.
+    const afterBlur = () => {
+      clearTimeout(timer);
+      timer = setTimeout(check, 0);
+    };
+    check();
+    window.addEventListener('blur', afterBlur);
+    window.addEventListener('focus', check);
+    document.addEventListener('focusin', check);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('blur', afterBlur);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('focusin', check);
+    };
+  }, [returnFocusHint]);
   const frameSize: CSSProperties = box.framed
     ? {
         width: box.width,
@@ -53,7 +87,7 @@ export function ContentFrame({
     >
       {bridge.src === '' ? null : (
         <iframe
-          ref={bridge.frameRef}
+          ref={frameRef}
           title={title}
           src={bridge.src}
           sandbox={CONTENT_SANDBOX}
@@ -66,6 +100,14 @@ export function ContentFrame({
           style={{ ...frameSize, colorScheme: 'light', backgroundColor: 'Canvas' }}
         />
       )}
+      {returnFocusHint && focused && bridge.annotator === 'ready' ? (
+        <p
+          role="status"
+          className="pointer-events-none absolute right-2 bottom-2 max-w-[calc(100%-1rem)] rounded-md border border-border bg-surface px-2.5 py-1 text-fg-muted text-sm shadow-popover"
+        >
+          {t('web.shortcuts.returnFocus', { keys: formatShortcut(RETURN_TO_REVIEW_KEYS) })}
+        </p>
+      ) : null}
       {bridge.annotator === 'missing' ? (
         <PointOverlay
           box={box}

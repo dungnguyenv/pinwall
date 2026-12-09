@@ -12,6 +12,9 @@ import { AppShell } from './shell/app-shell.tsx';
 const AllArtifactsPage = lazy(() =>
   import('../pages/all-artifacts-page.tsx').then((m) => ({ default: m.AllArtifactsPage })),
 );
+const SavedSharesPage = lazy(() =>
+  import('../pages/share/saved-shares-page.tsx').then((m) => ({ default: m.SavedSharesPage })),
+);
 const ProjectPage = lazy(() =>
   import('../pages/project-page.tsx').then((m) => ({ default: m.ProjectPage })),
 );
@@ -133,6 +136,7 @@ export function buildRoutes(): RouteObject[] {
         // A plain `/` rather than an index route, which would outrank any `/`
         // route placed before this tree.
         { path: '/', element: <AllArtifactsPage /> },
+        { path: 'saved-shares', element: <SavedSharesPage /> },
         { path: 'projects/:projectId', element: <ProjectPage /> },
         { path: 'projects/:projectId/folders/:folderId', element: <FolderPage /> },
         { path: 'search', element: <SearchPage /> },

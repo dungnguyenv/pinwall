@@ -43,6 +43,7 @@ import { keysOf } from '../../review/viewer/shortcuts.ts';
 import { Stage, StagePill, useElementSize } from '../../review/viewer/stage.tsx';
 import { Badge, Button, PinMark } from '../../ui/index.ts';
 import { GuestNameDialog } from './guest-name-dialog.tsx';
+import { ShareAccountActions } from './share-account-actions.tsx';
 
 const PANEL_STATES = ['open', 'closed'] as const;
 /** Whether the comment panel shows, for every share link this browser opens. */
@@ -177,6 +178,8 @@ export function ShareViewer({
   const [composing, setComposing] = useState(false);
   const view = useShownShare(latest, composing);
   const info = view.info;
+  const viewer = latest.viewer;
+  const userId = viewer?.user_id;
   const comments = info.allow_comments;
   usePageTitle(info.artifact_name);
 
@@ -212,7 +215,7 @@ export function ShareViewer({
   };
   /** Runs `then` once the guest has a name, asking for one first if needed. */
   const withName = (returnFocus: boolean, then: () => void) => {
-    if (nameRef.current !== '') then();
+    if (userId !== undefined || nameRef.current !== '') then();
     else
       void askName({ returnFocus }).then((given) => {
         if (given !== null) then();
@@ -222,14 +225,16 @@ export function ShareViewer({
   // Comments.
   const backend = useMemo(
     () =>
-      namedGuestBackend(
-        token,
-        () => nameRef.current,
-        () => askName({ returnFocus: true }),
-      ),
-    [token, askName],
+      userId === undefined
+        ? namedGuestBackend(
+            token,
+            () => nameRef.current,
+            () => askName({ returnFocus: true }),
+          )
+        : guestBackend(token, undefined, userId),
+    [token, askName, userId],
   );
-  const permissions = useMemo(() => guestPermissions(Date.now), []);
+  const permissions = useMemo(() => guestPermissions(Date.now, userId), [userId]);
   const c = useReviewComments({
     backend,
     permissions,
@@ -365,7 +370,13 @@ export function ShareViewer({
       : 'web.review.hint.annotator';
 
   const footer =
-    name === '' ? null : (
+    userId !== undefined ? (
+      <p className="truncate border-border border-t px-4 py-2.5 text-fg-muted text-sm">
+        {viewer?.name
+          ? t('web.guest.commentingAs', { name: viewer.name })
+          : t('web.share.viewer.commentingWithAccount')}
+      </p>
+    ) : name === '' ? null : (
       <p className="flex shrink-0 items-center gap-1.5 border-border border-t px-4 py-2.5 text-fg-muted text-sm">
         <span className="min-w-0 truncate">{t('web.guest.commentingAs', { name })}</span>
         <span aria-hidden="true">·</span>
@@ -395,7 +406,8 @@ export function ShareViewer({
   return (
     <div className="flex h-dvh flex-col bg-canvas">
       <ShareBar
-        info={info}
+        token={token}
+        info={{ ...info, viewer }}
         comments={comments}
         viewOnly={viewOnly}
         commentMode={commentMode}
@@ -470,9 +482,10 @@ export function ShareViewer({
  * heading, the version (marked Latest when the link follows new versions),
  * then Report abuse when the people who run this Pinwall gave a contact, Open
  * original, and comment mode and the comments when the link allows
- * them. No way into the app: guests have no account.
+ * them, alongside the actions for the reader's account.
  */
 function ShareBar({
+  token,
   info,
   comments,
   viewOnly,
@@ -482,6 +495,7 @@ function ShareBar({
   openCount,
   onComments,
 }: {
+  token: string;
   info: ShareInfo;
   comments: boolean;
   /** The page shown takes no comments (a PDF). */
@@ -512,6 +526,7 @@ function ShareBar({
       </div>
       <div className="min-w-2 flex-1" />
       {config ? <ReportAbuseLink config={config} /> : null}
+      <ShareAccountActions token={token} info={info} />
       <Button
         asChild
         variant="ghost"

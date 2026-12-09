@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import {
+  Bookmark,
   ChevronRight,
   LayoutGrid,
   PanelLeftClose,
@@ -409,6 +410,19 @@ export function Sidebar({
             <LayoutGrid aria-hidden="true" />
           </NavLink>
         </Tooltip>
+        <Tooltip content={t('web.savedShares.title')} side="right">
+          <NavLink
+            to="/saved-shares"
+            aria-label={t('web.savedShares.title')}
+            className={cn(
+              'inline-grid size-9 place-items-center rounded-full transition-colors [&_svg]:size-4.5',
+              RAIL_ITEM,
+              'aria-[current=page]:bg-selected aria-[current=page]:text-fg aria-[current=page]:hover:bg-selected',
+            )}
+          >
+            <Bookmark aria-hidden="true" />
+          </NavLink>
+        </Tooltip>
         <div className="mt-auto">
           <AccountMenu compact />
         </div>
@@ -466,6 +480,9 @@ export function Sidebar({
         </button>
         <NavRow to="/" end icon={<LayoutGrid />} onNavigate={onNavigate}>
           {t('web.sidebar.allArtifacts')}
+        </NavRow>
+        <NavRow to="/saved-shares" icon={<Bookmark />} onNavigate={onNavigate}>
+          {t('web.savedShares.title')}
         </NavRow>
       </div>
 

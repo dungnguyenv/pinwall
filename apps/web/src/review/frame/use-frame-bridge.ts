@@ -59,6 +59,7 @@ export interface FrameBridgeOptions {
   expiresAt?: number;
   onPicked?(p: PickedAnchor): void;
   onPinClicked?(id: string): void;
+  onReturnFocus?(): void;
   onScrolled?(f: { x: number; y: number }): void;
 }
 
@@ -212,7 +213,9 @@ class Bridge {
   }
 
   setOptions(opts: FrameBridgeOptions): void {
-    const modeChanged = opts.mode !== this.opts.mode;
+    const modeChanged =
+      opts.mode !== this.opts.mode ||
+      Boolean(opts.onReturnFocus) !== Boolean(this.opts.onReturnFocus);
     const pinsChanged = opts.pins !== this.opts.pins && keyOf(opts.pins) !== this.pinsKey;
     this.opts = opts;
     if (pinsChanged) this.pinsKey = keyOf(opts.pins);
@@ -376,6 +379,12 @@ class Bridge {
       case 'scrolled':
         if (top) this.opts.onScrolled?.({ x: msg.x, y: msg.y });
         break;
+      case 'return-focus':
+        // A frame may request the focus only while the reviewer is inside it.
+        if (this.frame !== null && document.activeElement === this.frame) {
+          this.opts.onReturnFocus?.();
+        }
+        break;
     }
   };
 
@@ -432,7 +441,12 @@ class Bridge {
 
   /** The mode for the frame of `rec`: browse on a page that takes no comments, whatever it is. */
   private modeMessage(rec: FrameRecord): ViewerToPageMessage {
-    return { pinwall: 1, type: 'set-mode', mode: rec.readOnly ? 'browse' : this.opts.mode };
+    return {
+      pinwall: 1,
+      type: 'set-mode',
+      mode: rec.readOnly ? 'browse' : this.opts.mode,
+      ...(this.opts.onReturnFocus ? { returnFocus: true } : {}),
+    };
   }
 
   private pin(id: string): ViewerPin | undefined {

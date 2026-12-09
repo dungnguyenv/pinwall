@@ -1,23 +1,28 @@
 import { Eye, EyeOff, LockKeyholeOpen } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 import { errorMessage, isApiError } from '../../api/client.ts';
+import { useMe } from '../../api/session.ts';
 import { unlockShare } from '../../api/shares.ts';
 import { browser } from '../../lib/navigation.ts';
 import { usePageTitle } from '../../lib/page-title.ts';
 import { Button, Field, IconButton, Input } from '../../ui/index.ts';
 import { FormAlert } from '../auth/auth-layout.tsx';
+import { ShareSignIn } from './share-account-actions.tsx';
 import { ShareCard } from './share-card.tsx';
 
 /**
  * The page a password-protected link opens until this browser unlocks it: one
  * password field and Unlock. The server answers with the unlock cookie, and
  * the link then loads again in full, because the server decides what it
- * opens: the share viewer for a link with comments, the raw page otherwise.
+ * opens: the share viewer or the raw page.
  * A wrong password or too many tries show the server's own words.
  */
 export function SharePassword({ token }: { token: string }) {
   const { t } = useTranslation();
+  const { search, hash } = useLocation();
+  const me = useMe().data;
   usePageTitle(t('web.share.password.title'));
   const input = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState('');
@@ -43,7 +48,7 @@ export function SharePassword({ token }: { token: string }) {
     try {
       await unlockShare(token, password);
       // Stays busy: the page is replaced.
-      browser.assign(`/s/${encodeURIComponent(token)}`);
+      browser.assign(`/s/${encodeURIComponent(token)}${search}${hash}`);
     } catch (error) {
       setBusy(false);
       if (isApiError(error, 'invalid_credentials')) {
@@ -101,6 +106,11 @@ export function SharePassword({ token }: { token: string }) {
           {t('web.share.password.unlock')}
         </Button>
       </form>
+      {me === null ? (
+        <div className="mt-4 flex justify-center">
+          <ShareSignIn />
+        </div>
+      ) : null}
     </ShareCard>
   );
 }

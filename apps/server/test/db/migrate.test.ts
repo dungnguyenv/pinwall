@@ -22,6 +22,8 @@ const ALL_MIGRATIONS = [
   '0003_spaces',
   '0004_everyone',
   '0005_folders',
+  '0006_saved_shares',
+  '0007_artifact_action',
 ];
 
 type Rows = { [K in keyof Database]: Required<Insertable<Database[K]>>[] };
@@ -188,6 +190,7 @@ function graph(): Rows {
         created_at: T,
         updated_at: T + 1,
         folder_id: 'fld_1',
+        external_action: null,
       },
     ],
     artifact_tags: [{ artifact_id: 'art_1', tag: 'pricing' }],
@@ -263,6 +266,15 @@ function graph(): Rows {
         user_id: user,
         created_at: T,
         expires_at: T + 1000,
+      },
+    ],
+    saved_shares: [
+      {
+        user_id: user,
+        share_link_id: 'shr_1',
+        artifact_name: 'Bảng giá',
+        sealed_token: 'sealed',
+        saved_at: T,
       },
     ],
     comments: [
@@ -374,6 +386,7 @@ describe.each(dialects)('%s schema', (dialect) => {
       'blobs',
       'content_grants',
       'share_links',
+      'saved_shares',
       'comments',
       'leases',
       'tombstones',
@@ -561,16 +574,19 @@ describe.each(dialects)('%s schema', (dialect) => {
 
   test('migration 0005 adds folders and leaves every artifact at the top of its project', async () => {
     const h = await open();
-    const before = Object.entries(migrations).filter(([name]) => name !== '0005_folders');
+    const before = Object.entries(migrations).filter(([name]) => name < '0005_folders');
     await runMigrations(h, Object.fromEntries(before));
     const rows = graph();
     await insertRows(h, {
       users: rows.users,
       projects: rows.projects,
-      artifacts: rows.artifacts.map(({ folder_id: _, ...artifact }) => artifact as never),
+      artifacts: rows.artifacts.map(
+        ({ folder_id: _, external_action: _action, ...artifact }) => artifact as never,
+      ),
     });
-    expect(await migrateToLatest(h)).toEqual(['0005_folders']);
+    expect(await migrateToLatest(h)).toContain('0005_folders');
     expect(await ids(h, 'artifacts', 'folder_id')).toEqual([null]);
+    expect(await ids(h, 'artifacts', 'external_action')).toEqual([null]);
 
     await insertRows(h, { folders: rows.folders });
     // A name is unique in its project by its key, whatever its case.

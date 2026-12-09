@@ -488,10 +488,20 @@ test('comment mode picks open the composer beside the pin', async () => {
   const { user } = renderRoute('/a/art_1', { me: reviewer });
   const top = sim(await frameOf(3));
   top.ready();
-  expect(top.received()).toContainEqual({ pinwall: 1, type: 'set-mode', mode: 'browse' });
+  expect(top.received()).toContainEqual({
+    pinwall: 1,
+    type: 'set-mode',
+    mode: 'browse',
+    returnFocus: true,
+  });
 
   await user.keyboard('c');
-  expect(top.received()).toContainEqual({ pinwall: 1, type: 'set-mode', mode: 'comment' });
+  expect(top.received()).toContainEqual({
+    pinwall: 1,
+    type: 'set-mode',
+    mode: 'comment',
+    returnFocus: true,
+  });
   expect(screen.getByText(t('web.review.hint.annotator'))).toBeInTheDocument();
 
   top.picked(quoteOf('Pricing'), { x: 100, y: 50 });
@@ -577,7 +587,12 @@ test('a PDF takes no comment mode; a page of the version that takes comments bri
   expect(within(comments).getByRole('button', { name: 'Add comment' })).toBeInTheDocument();
   await user.keyboard('c');
   expect(toggle()).toHaveAttribute('aria-pressed', 'true');
-  expect(page.received()).toContainEqual({ pinwall: 1, type: 'set-mode', mode: 'comment' });
+  expect(page.received()).toContainEqual({
+    pinwall: 1,
+    type: 'set-mode',
+    mode: 'comment',
+    returnFocus: true,
+  });
 });
 
 test('loading, error and gone states', async () => {

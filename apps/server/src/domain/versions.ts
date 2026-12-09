@@ -525,6 +525,7 @@ async function insertArtifact(
     created_at: now,
     updated_at: now,
     folder_id: folder?.id ?? null,
+    external_action: null,
   };
   await trx.insertInto('artifacts').values(artifact).execute();
   if (plan.tags.length > 0) {

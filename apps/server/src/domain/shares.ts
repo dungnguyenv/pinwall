@@ -62,6 +62,11 @@ export function shareUrl(config: Config, token: string): string {
   return publicUrl(config, `/s/${token}`);
 }
 
+/** Opens the share viewer even for a link that does not allow comments. */
+export function shareViewerUrl(config: Config, token: string): string {
+  return publicUrl(config, `/s/${token}?view=1`);
+}
+
 /** The share viewer's "Open original": `/s/<token>/original`, a redirect to a new raw grant. */
 export function shareOriginalUrl(config: Config, token: string): string {
   return publicUrl(config, `/s/${token}/original`);
