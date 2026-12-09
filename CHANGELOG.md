@@ -2,7 +2,13 @@
 
 Every release of Pinwall, newest first. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.8.0
+
+### Upgrading from 1.7
+
+- Pinwall applies `0006_saved_shares` and `0007_artifact_action` on startup. They add the
+  saved-share table and optional action fields for artifacts. Take a backup before upgrading.
+  To return to 1.7.0, restore the pre-upgrade backup into an empty 1.7.0 installation.
 
 ### Added
 
