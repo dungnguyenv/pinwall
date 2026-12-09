@@ -46,6 +46,7 @@
 import * as z from 'zod';
 
 export const PROTOCOL_VERSION = 1;
+export const RETURN_TO_REVIEW_KEYS = ['alt', 'shift', 'r'];
 /** The annotator script, relative to a grant's base URL. */
 export const ANNOTATOR_PATH = '__pinwall/annotator.js';
 /** The one property the annotator defines on `window`. */
@@ -196,13 +197,20 @@ export const PageToViewerMessage = z.discriminatedUnion('type', [
   }),
   /** The top content frame scrolled to fractions `x`, `y` of its scroll range. */
   z.object({ ...envelope, type: z.literal('scrolled'), frameId: MessageId, ...scrollFields }),
+  /** The reviewer asked to move keyboard focus back to the review controls. */
+  z.object({ ...envelope, type: z.literal('return-focus'), frameId: MessageId }),
 ]);
 export type PageToViewerMessage = z.infer<typeof PageToViewerMessage>;
 
 /** What the viewer tells the annotators. */
 export const ViewerToPageMessage = z.discriminatedUnion('type', [
   /** `comment` turns clicks into `anchor-picked`; `browse` leaves the page alone. */
-  z.object({ ...envelope, type: z.literal('set-mode'), mode: z.enum(['browse', 'comment']) }),
+  z.object({
+    ...envelope,
+    type: z.literal('set-mode'),
+    mode: z.enum(['browse', 'comment']),
+    returnFocus: z.optional(z.boolean()),
+  }),
   /** Every thread's anchor, for each annotator to keep those of its own page. */
   z.object({
     ...envelope,

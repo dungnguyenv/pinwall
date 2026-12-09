@@ -1,6 +1,6 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { ChevronRight, GitCompareArrows, Share } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import type { ApiError } from '../../api/client.ts';
@@ -21,6 +21,7 @@ import { VersionSwitcher } from './version-switcher.tsx';
 
 export interface TopBarProps {
   artifact: ArtifactSummary;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   phone: boolean;
   meId: string;
   /** The version shown; null while none is. */
@@ -60,19 +61,22 @@ export interface TopBarProps {
  * focus when the review screen is navigated to, as every page's does; moving
  * between versions leaves focus where it is.
  */
-function Breadcrumb({ artifact, phone }: { artifact: ArtifactSummary; phone: boolean }) {
+function Breadcrumb({
+  artifact,
+  phone,
+  headingRef,
+}: Pick<TopBarProps, 'artifact' | 'phone' | 'headingRef'>) {
   const { t } = useTranslation();
   const project = useProject(artifact.project_id);
-  const heading = useRef<HTMLHeadingElement>(null);
   const pending = useContext(HeadingFocusContext);
   const { pathname } = useLocation();
   const mounted = useRef(false);
 
   useEffect(() => {
     if (claimHeadingFocus(pending, pathname) && !mounted.current) {
-      heading.current?.focus({ preventScroll: true });
+      headingRef.current?.focus({ preventScroll: true });
     }
-  }, [pending, pathname]);
+  }, [headingRef, pending, pathname]);
   useEffect(() => {
     mounted.current = true;
   }, []);
@@ -106,7 +110,7 @@ function Breadcrumb({ artifact, phone }: { artifact: ArtifactSummary; phone: boo
         </>
       )}
       <h1
-        ref={heading}
+        ref={headingRef}
         tabIndex={-1}
         title={artifact.name}
         className="min-w-0 truncate font-semibold text-fg text-md outline-none"
@@ -136,7 +140,7 @@ export function TopBar(p: TopBarProps) {
     : p.versionList.length;
   return (
     <header className="flex h-(--topbar-height) shrink-0 items-center gap-1 border-border border-b bg-canvas px-2 md:gap-1.5 md:px-3">
-      <Breadcrumb artifact={p.artifact} phone={p.phone} />
+      <Breadcrumb artifact={p.artifact} phone={p.phone} headingRef={p.headingRef} />
       {p.shown === null ? null : (
         <VersionSwitcher
           shown={p.shown}

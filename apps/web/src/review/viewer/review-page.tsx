@@ -263,6 +263,7 @@ function Review({
   const [commentMode, setCommentMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const fs = useFullScreen(rootRef);
   const full = fs.active;
@@ -318,6 +319,7 @@ function Review({
     expiresAt: held?.grant.expires_at,
     onPicked,
     onPinClicked,
+    onReturnFocus: full ? undefined : () => headingRef.current?.focus({ preventScroll: true }),
   });
   // A page that takes no comments (a PDF) has no comment mode: it goes off, and stays off until
   // the frame shows a page that takes comments.
@@ -503,6 +505,7 @@ function Review({
         onPinClicked={onPinClicked}
         // The docked panel says what the overlay would.
         overlayNote={!docked}
+        returnFocusHint={!full}
         className={box.framed ? 'rounded-md shadow-dialog ring-1 ring-border' : undefined}
       />
     );
@@ -566,6 +569,7 @@ function Review({
       {full ? null : (
         <TopBar
           artifact={artifact}
+          headingRef={headingRef}
           phone={phone}
           meId={me.id}
           shown={shown}

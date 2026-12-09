@@ -24,6 +24,35 @@ const PAGE = (color: string) => `<!doctype html>
 </html>
 `;
 
+test('the artifact can return focus to the review keyboard shortcuts', async ({
+  page,
+  context,
+}) => {
+  const api = await context.newPage();
+  await bootstrap(api, reviewServer(test.info().project.name));
+  const version = await publishInline(api, {
+    'index.html': PAGE('#222222').replace('</body>', '<label>Coupon <input></label></body>'),
+  });
+
+  await page.goto(`/a/${version.artifact_id}`);
+  await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
+  const frame = page.frameLocator('iframe[sandbox]');
+  const input = frame.getByRole('textbox', { name: 'Coupon' });
+  const hint = page.getByText(/Return to review controls/);
+  await expect(hint).not.toBeVisible();
+
+  await input.click();
+  await expect(hint).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+
+  await page.keyboard.press('Alt+Shift+KeyR');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(hint).not.toBeVisible();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
 /** Collects the Content Security Policy reports the page logs to its console, frames included. */
 function cspErrors(page: Page): string[] {
   const found: string[] = [];
