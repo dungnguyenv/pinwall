@@ -115,8 +115,27 @@ an issue before you start one.
 Use [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope and a
 short summary in the imperative, such as `fix(server): refuse anchor pages with dot segments` or
 `docs: explain content domains`. Keep a commit to one change that builds and passes its tests, and
-say why in the body when the reason is not obvious. A change that users will notice also gets a line
-in `CHANGELOG.md`.
+say why in the body when the reason is not obvious. Add changes that users will notice under
+`## Unreleased` in [CHANGELOG.md](CHANGELOG.md), creating the section when needed.
+
+## Release versions
+
+Pinwall follows [Semantic Versioning](https://semver.org/). Choose the version for the full set of
+changes that will ship together. Update the version files and add the numbered changelog section
+when preparing the release.
+
+- **Patch (`1.8.0` → `1.8.1` → `1.8.2`).** Ship backward-compatible fixes to existing behavior,
+  including UI, accessibility, and translation fixes. Group routine fixes when practical. Ship an
+  urgent regression or security fix as soon as it is verified. If the default branch already has
+  new features, use `release/1.8` to ship just the fixes for `1.8.x`.
+- **Minor (`1.8.x` → `1.9.0`).** Group small, backward-compatible features into the next planned
+  minor release. A feature PR can merge and wait for that release. Include any fixes that are
+  ready to ship with it.
+- **Major (`1.x.y` → `2.0.0`).** Use for changes that break compatibility with a supported Pinwall
+  interface. Explain the impact and upgrade steps in the changelog.
+
+Move only the entries that are shipping from `Unreleased` into the numbered changelog section.
+Leave the remaining entries for a later release.
 
 ## Original work only
 

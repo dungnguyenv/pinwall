@@ -1,6 +1,19 @@
 # Changelog
 
-Every release of Pinwall, newest first. Versions follow [Semantic Versioning](https://semver.org/).
+Every release of Pinwall, newest first. See the [release version policy](CONTRIBUTING.md#release-versions).
+
+## 1.8.1
+
+### Upgrading from 1.8.0
+
+- The database schema is unchanged.
+
+### Fixed
+
+- **PDFs are easier to identify as view-only.** A version whose main file is a PDF shows
+  **PDF · View only** in library cards and rows and in the review header, so readers can tell
+  that it supports viewing only before looking for pins or comments. On phones, the badge sits
+  below the review controls. HTML and Markdown versions also show their format.
 
 ## 1.8.0
 
