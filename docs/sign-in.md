@@ -101,6 +101,10 @@ member and a person in no group.
 
 Google has no groups claim, and it refuses the `offline_access` scope. Pinwall therefore takes
 roles from lists of verified email addresses, and asks for a refresh token the way Google wants it.
+Google also answers `invalid_client`, "The OAuth client was not found", to the form-encoded client id
+and secret in the `Authorization` header that the OAuth standard asks for, because Google client
+ids contain `-` and `.`. Pinwall therefore sends them in the request body, with
+`PINWALL_OIDC_TOKEN_AUTH_METHOD=client_secret_post`.
 
 1. In the Google Cloud console, create an OAuth client of type **Web application** and add
    `https://pinwall.example/auth/oidc/callback` as an authorized redirect URI.
@@ -110,6 +114,7 @@ roles from lists of verified email addresses, and asks for a refresh token the w
 PINWALL_OIDC_ISSUER=https://accounts.google.com
 PINWALL_OIDC_CLIENT_ID=<client id>.apps.googleusercontent.com
 PINWALL_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc-client-secret
+PINWALL_OIDC_TOKEN_AUTH_METHOD=client_secret_post
 PINWALL_OIDC_DISPLAY_NAME=Google
 PINWALL_OIDC_SCOPES=openid email profile
 PINWALL_OIDC_EXTRA_AUTH_PARAMS=access_type=offline&prompt=consent
@@ -182,6 +187,7 @@ lets in only the test users you list.
 PINWALL_OIDC_ISSUER=https://accounts.google.com
 PINWALL_OIDC_CLIENT_ID=<client id>.apps.googleusercontent.com
 PINWALL_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc-client-secret
+PINWALL_OIDC_TOKEN_AUTH_METHOD=client_secret_post
 PINWALL_OIDC_DISPLAY_NAME=Google
 PINWALL_OIDC_SCOPES=openid email profile
 PINWALL_OIDC_EXTRA_AUTH_PARAMS=access_type=offline&prompt=consent

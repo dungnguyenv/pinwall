@@ -484,6 +484,7 @@
   "web.config.help.PINWALL_OIDC_ISSUER": "The address of your identity provider; single sign-on is on only when this and the client id are set.",
   "web.config.help.PINWALL_OIDC_CLIENT_ID": "The client id Pinwall is registered under at your identity provider.",
   "web.config.help.PINWALL_OIDC_CLIENT_SECRET": "The client secret that goes with the client id; hidden.",
+  "web.config.help.PINWALL_OIDC_TOKEN_AUTH_METHOD": "How the client secret is sent to your identity provider: in a header (client_secret_basic) or in the request body (client_secret_post, which Google needs).",
   "web.config.help.PINWALL_OIDC_SCOPES": "What Pinwall asks your identity provider to share about someone who signs in; it must include openid.",
   "web.config.help.PINWALL_OIDC_DISPLAY_NAME": "The name on the single sign-on button.",
   "web.config.help.PINWALL_OIDC_EXTRA_AUTH_PARAMS": "Extra settings sent with the sign-in request, written as key=value pairs joined by &.",

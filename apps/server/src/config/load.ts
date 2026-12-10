@@ -425,6 +425,13 @@ export function loadConfig(
         );
       }
     }
+    const tokenAuthMethod =
+      r.read(
+        'PINWALL_OIDC_TOKEN_AUTH_METHOD',
+        z.enum(['client_secret_basic', 'client_secret_post'], {
+          error: 'must be "client_secret_basic" or "client_secret_post"',
+        }),
+      ) ?? 'client_secret_basic';
     const scopes = parseList(r.raw('PINWALL_OIDC_SCOPES') ?? 'openid email profile offline_access');
     if (!scopes.includes('openid')) {
       r.fail('PINWALL_OIDC_SCOPES', 'must include the openid scope');
@@ -450,6 +457,7 @@ export function loadConfig(
         issuer,
         clientId: clientIdRaw,
         ...(clientSecret === undefined ? {} : { clientSecret }),
+        tokenAuthMethod,
         scopes,
         displayName: r.read('PINWALL_OIDC_DISPLAY_NAME', text) ?? 'Single sign-on',
         extraAuthParams: r.read('PINWALL_OIDC_EXTRA_AUTH_PARAMS', custom(parseAuthParams)) ?? {},

@@ -3,6 +3,7 @@ import {
   allowInsecureRequests,
   ClientError,
   ClientSecretBasic,
+  ClientSecretPost,
   type Configuration,
   discovery,
   None,
@@ -52,7 +53,11 @@ const isHttpIssuer = (oidc: OidcConfig) => new URL(oidc.issuer).protocol === 'ht
 
 async function discover(oidc: OidcConfig): Promise<Configuration> {
   const clientAuth =
-    oidc.clientSecret === undefined ? None() : ClientSecretBasic(oidc.clientSecret);
+    oidc.clientSecret === undefined
+      ? None()
+      : oidc.tokenAuthMethod === 'client_secret_post'
+        ? ClientSecretPost(oidc.clientSecret)
+        : ClientSecretBasic(oidc.clientSecret);
   try {
     return await discovery(new URL(oidc.issuer), oidc.clientId, undefined, clientAuth, {
       timeout: OIDC_HTTP_TIMEOUT_SECONDS,

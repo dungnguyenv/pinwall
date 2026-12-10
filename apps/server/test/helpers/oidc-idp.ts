@@ -23,6 +23,8 @@ export interface TestIdpOptions {
   refreshTokens?: boolean;
   /** The `pinwall` client's secret, default `pinwall-test-secret`. */
   clientSecret?: string;
+  /** How the `pinwall` client authenticates at the token endpoint, default client_secret_basic. */
+  tokenAuthMethod?: 'client_secret_basic' | 'client_secret_post';
   /**
    * Default true: RP-Initiated Logout is on, so discovery lists an `end_session_endpoint`; false
    * leaves it out, like Google.
@@ -70,6 +72,8 @@ export interface TestIdp {
   readonly endSessionRequests: URLSearchParams[];
   /** Token requests of this grant type, counted on arrival, also when dropped or failed. */
   tokenRequests(grantType: 'authorization_code' | 'refresh_token'): number;
+  /** Where each token request carried the client secret, in order. */
+  readonly tokenSecretIn: ('header' | 'body' | 'none')[];
   close(): Promise<void>;
 }
 
@@ -189,6 +193,7 @@ export async function startTestIdp(opts: TestIdpOptions = {}): Promise<TestIdp> 
   const authorizationRequests: URLSearchParams[] = [];
   const endSessionRequests: URLSearchParams[] = [];
   const tokenCounts = { authorization_code: 0, refresh_token: 0 };
+  const tokenSecretIn: ('header' | 'body' | 'none')[] = [];
   let signedInAs: string | undefined;
   let cancelNext = false;
   let reachable = true;
@@ -217,7 +222,7 @@ export async function startTestIdp(opts: TestIdpOptions = {}): Promise<TestIdp> 
       {
         client_id: TEST_IDP_CLIENT_ID,
         client_secret: clientSecret,
-        token_endpoint_auth_method: 'client_secret_basic',
+        token_endpoint_auth_method: opts.tokenAuthMethod ?? 'client_secret_basic',
         redirect_uris: opts.redirectUris ?? DEFAULT_REDIRECT_URIS,
         response_types: ['code'],
         grant_types: refreshTokens
@@ -349,6 +354,13 @@ export async function startTestIdp(opts: TestIdpOptions = {}): Promise<TestIdp> 
     const grantType = tokenForm?.get('grant_type');
     if (grantType === 'authorization_code' || grantType === 'refresh_token') {
       tokenCounts[grantType] += 1;
+      tokenSecretIn.push(
+        req.headers.authorization?.startsWith('Basic ')
+          ? 'header'
+          : tokenForm?.has('client_secret')
+            ? 'body'
+            : 'none',
+      );
     }
     if (!reachable) {
       req.socket.destroy();
@@ -432,6 +444,7 @@ export async function startTestIdp(opts: TestIdpOptions = {}): Promise<TestIdp> 
       tokenFailure = failure;
     },
     authorizationRequests,
+    tokenSecretIn,
     endSessionRequests,
     tokenRequests: (grantType) => tokenCounts[grantType],
     close: async () => {

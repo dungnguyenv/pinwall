@@ -2,6 +2,16 @@
 
 Every release of Pinwall, newest first. See the [release version policy](CONTRIBUTING.md#release-versions).
 
+## Unreleased
+
+### Fixed
+
+- **Sign-in with Google works.** Google answered `invalid_client` to the form-encoded client id
+  and secret that Pinwall sent in the `Authorization` header. The new setting
+  `PINWALL_OIDC_TOKEN_AUTH_METHOD=client_secret_post` sends them in the request body instead, and
+  the Google recipes in [docs/sign-in.md](docs/sign-in.md#google) now set it. The default,
+  `client_secret_basic`, keeps other identity providers as they were.
+
 ## 1.8.1
 
 ### Upgrading from 1.8.0

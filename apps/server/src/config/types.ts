@@ -36,6 +36,8 @@ export interface Config {
     issuer: string;
     clientId: string;
     clientSecret?: string;
+    /** `PINWALL_OIDC_TOKEN_AUTH_METHOD`: how the client secret goes to the token endpoint. */
+    tokenAuthMethod: 'client_secret_basic' | 'client_secret_post';
     scopes: string[];
     displayName: string;
     extraAuthParams: Record<string, string>;

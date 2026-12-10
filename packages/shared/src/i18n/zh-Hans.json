@@ -316,6 +316,7 @@
   "web.config.help.PINWALL_OIDC_ALLOW_HTTP_ISSUER": "是否允许通过明文 http 访问身份提供商；除非该提供商位于私有网络，否则保持 false，因为 http 流量可能被读取和篡改。",
   "web.config.help.PINWALL_OIDC_CLIENT_ID": "Pinwall 在你的身份提供商处注册所用的 client id。",
   "web.config.help.PINWALL_OIDC_CLIENT_SECRET": "与 client id 配套的 client secret；隐藏。",
+  "web.config.help.PINWALL_OIDC_TOKEN_AUTH_METHOD": "client secret 发送给身份提供商的方式：放在请求头中（client_secret_basic）或请求体中（client_secret_post，Google 需要）。",
   "web.config.help.PINWALL_OIDC_DISPLAY_NAME": "单点登录按钮上显示的名称。",
   "web.config.help.PINWALL_OIDC_EXTRA_AUTH_PARAMS": "随登录请求一起发送的额外设置，写成以 & 连接的 key=value 对。",
   "web.config.help.PINWALL_OIDC_ISSUER": "身份提供商的地址；仅当此值和 client id 都已设置时才启用单点登录。",

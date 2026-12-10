@@ -134,6 +134,7 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
   setting('sign_in', 'PINWALL_OIDC_ISSUER', (c) => (c.oidc ? redactUrl(c.oidc.issuer) : null)),
   setting('sign_in', 'PINWALL_OIDC_CLIENT_ID', (c) => c.oidc?.clientId ?? null),
   secret('sign_in', 'PINWALL_OIDC_CLIENT_SECRET', (c) => c.oidc?.clientSecret !== undefined),
+  setting('sign_in', 'PINWALL_OIDC_TOKEN_AUTH_METHOD', (c) => c.oidc?.tokenAuthMethod ?? null),
   setting('sign_in', 'PINWALL_OIDC_SCOPES', (c) => c.oidc?.scopes.join(' ') ?? null),
   setting('sign_in', 'PINWALL_OIDC_DISPLAY_NAME', (c) => c.oidc?.displayName ?? null),
   setting('sign_in', 'PINWALL_OIDC_EXTRA_AUTH_PARAMS', (c) =>

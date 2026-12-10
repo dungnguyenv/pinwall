@@ -487,6 +487,7 @@ describe('proxy, secret key and access', () => {
     expect(c.oidc).toEqual({
       issuer: 'https://idp.example/realm',
       clientId: 'c',
+      tokenAuthMethod: 'client_secret_basic',
       scopes: ['openid', 'groups'],
       displayName: 'Company SSO',
       extraAuthParams: { access_type: 'offline', prompt: 'consent' },
@@ -497,7 +498,22 @@ describe('proxy, secret key and access', () => {
     });
     expect(
       loadConfig({ PINWALL_OIDC_ISSUER: 'https://idp', PINWALL_OIDC_CLIENT_ID: 'c' }).oidc,
-    ).toMatchObject({ displayName: 'Single sign-on', extraAuthParams: {} });
+    ).toMatchObject({
+      displayName: 'Single sign-on',
+      extraAuthParams: {},
+      tokenAuthMethod: 'client_secret_basic',
+    });
+  });
+
+  test('oidc token auth method is client_secret_basic or client_secret_post', () => {
+    const oidc = { PINWALL_OIDC_ISSUER: 'https://idp', PINWALL_OIDC_CLIENT_ID: 'c' };
+    expect(
+      loadConfig({ ...oidc, PINWALL_OIDC_TOKEN_AUTH_METHOD: 'client_secret_post' }).oidc
+        ?.tokenAuthMethod,
+    ).toBe('client_secret_post');
+    expect(issuesOf({ ...oidc, PINWALL_OIDC_TOKEN_AUTH_METHOD: 'private_key_jwt' })).toEqual([
+      expect.stringMatching(/^PINWALL_OIDC_TOKEN_AUTH_METHOD: /),
+    ]);
   });
 
   test('oidc needs issuer and client id together and the openid scope', () => {
