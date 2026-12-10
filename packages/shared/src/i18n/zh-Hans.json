@@ -172,6 +172,7 @@
   "web.artifact.inProject": "{{project}} · {{meta}}",
   "web.artifact.loading": "正在加载作品",
   "web.artifact.meta": "{{version}} · {{time}}",
+  "web.artifact.pdfViewOnly": "PDF · 仅供查看",
   "web.artifact.place": "{{project}} / {{folder}}",
   "web.artifact.shared": "已共享",
   "web.artifact.unavailable": "作品不可用",

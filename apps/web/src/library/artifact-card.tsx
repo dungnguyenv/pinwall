@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { ArtifactSummary } from '../api/dto.ts';
-import { ArtifactSignals, useArtifactMeta } from './artifact-meta.tsx';
+import { ArtifactMeta, ArtifactSignals } from './artifact-meta.tsx';
 import { ArtifactThumb } from './artifact-thumb.tsx';
 import { TagChips } from './tags/tag-chips.tsx';
 
@@ -19,7 +19,6 @@ export function ArtifactCard({
   /** Given, the meta line starts with where the artifact sits ("Project / Folder"). */
   projectName?: string;
 }) {
-  const meta = useArtifactMeta(artifact, projectName);
   return (
     <Link
       to={`/a/${encodeURIComponent(artifact.id)}`}
@@ -33,7 +32,7 @@ export function ArtifactCard({
           {artifact.name}
         </span>{' '}
         <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <span className="min-w-0 truncate text-fg-muted text-sm">{meta}</span>{' '}
+          <ArtifactMeta artifact={artifact} projectName={projectName} />{' '}
           <ArtifactSignals artifact={artifact} />
         </span>{' '}
         <TagChips tags={artifact.tags} className="mt-1" />

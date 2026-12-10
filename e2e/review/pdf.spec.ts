@@ -7,6 +7,7 @@ import { reviewServer } from '../support/review-servers.ts';
 const PDF = makePdf([{ text: 'Hello Pinwall' }, { text: '你好世界', cjk: true }]);
 
 const VIEW_ONLY = 'PDFs are view-only: no pins or comments.';
+const PDF_FORMAT = 'PDF · View only';
 
 /** Errors the page and its frames report: uncaught exceptions and console errors. */
 function pageErrors(page: Page): string[] {
@@ -35,7 +36,16 @@ test('a PDF shows read-only in the review frame, its text selectable, Chinese te
 }) => {
   const errors = pageErrors(page);
   const pdf = await publishUpload(page, { 'report.pdf': PDF });
-  await page.goto(`/a/${pdf.artifact_id}`);
+  await page.goto('/');
+  const artifact = page.locator(`main a[href="/a/${pdf.artifact_id}"]`);
+  await expect(page.getByRole('radio', { name: 'Grid' })).toBeChecked();
+  await expect(artifact.getByText(PDF_FORMAT)).toBeVisible();
+  await page.getByRole('radio', { name: 'List' }).click();
+  await expect(page.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect(artifact.getByText(PDF_FORMAT)).toBeVisible();
+  await artifact.click();
+  const format = page.locator('main header').getByText(PDF_FORMAT, { exact: true });
+  await expect(format).toBeVisible();
   const viewer = page.frameLocator('iframe[sandbox]');
 
   // The first page is drawn on its canvas, with its text in the text layer over it.
@@ -72,6 +82,19 @@ test('a PDF shows read-only in the review frame, its text selectable, Chinese te
 
   // PDF.js parsed the file in a worker of its own, started from the frame's opaque origin.
   expect(page.workers().some((worker) => worker.url().startsWith('blob:'))).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(format).toBeInViewport({ ratio: 1 });
+  const version = page.getByRole('button', { name: 'Choose version, showing v1' });
+  await expect
+    .poll(async () => {
+      const formatBox = await format.boundingBox();
+      const versionBox = await version.boundingBox();
+      return (
+        formatBox !== null && versionBox !== null && formatBox.y >= versionBox.y + versionBox.height
+      );
+    })
+    .toBe(true);
   expect(errors).toEqual([]);
 });
 

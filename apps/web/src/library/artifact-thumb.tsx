@@ -1,7 +1,8 @@
-import { AppWindow, FileText } from 'lucide-react';
+import { AppWindow, FileText, FileType } from 'lucide-react';
 import { useState } from 'react';
 import type { ArtifactSummary } from '../api/dto.ts';
 import { cn } from '../ui/index.ts';
+import { type ArtifactFormat, artifactFormat } from './artifact-format.tsx';
 import { generatedCardColors } from './colors.ts';
 
 export type ThumbSize = 'card' | 'row' | 'hero';
@@ -17,9 +18,11 @@ export function thumbnailUrl(a: ArtifactSummary): string | null {
   return `/api/v1/artifacts/${encodeURIComponent(a.id)}/thumbnail?v=${encodeURIComponent(version.id)}`;
 }
 
-export function KindGlyph({ kind }: { kind: ArtifactSummary['kind'] }) {
-  return kind === 'markdown' ? <FileText /> : <AppWindow />;
-}
+const FORMAT_GLYPHS: Record<ArtifactFormat, typeof AppWindow> = {
+  html: AppWindow,
+  markdown: FileText,
+  pdf: FileType,
+};
 
 const FRAME: Record<ThumbSize, string> = {
   card: '',
@@ -42,6 +45,7 @@ function GeneratedCard({ artifact, size }: { artifact: ArtifactSummary; size: Th
   const version = artifact.current_version;
   const colors = generatedCardColors(artifact.id, version?.theme_color ?? null);
   const title = version?.title?.trim() || artifact.name;
+  const Glyph = FORMAT_GLYPHS[artifactFormat(version?.entry_path) ?? artifact.kind];
   return (
     <div
       aria-hidden="true"
@@ -58,7 +62,7 @@ function GeneratedCard({ artifact, size }: { artifact: ArtifactSummary; size: Th
         style={{ backgroundColor: colors.accent }}
         className={cn('grid shrink-0 place-items-center', TILE[size])}
       >
-        <KindGlyph kind={artifact.kind} />
+        <Glyph />
       </span>
       {size === 'row' ? null : (
         <span

@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { ArtifactSummary } from '../api/dto.ts';
-import { ArtifactSignals, useArtifactMeta } from './artifact-meta.tsx';
+import { ArtifactMeta, ArtifactSignals } from './artifact-meta.tsx';
 import { ArtifactThumb } from './artifact-thumb.tsx';
 import { TagChips } from './tags/tag-chips.tsx';
 
@@ -18,7 +18,6 @@ export function ArtifactRow({
   artifact: ArtifactSummary;
   projectName?: string;
 }) {
-  const meta = useArtifactMeta(artifact, projectName);
   return (
     <Link
       to={`/a/${encodeURIComponent(artifact.id)}`}
@@ -31,7 +30,7 @@ export function ArtifactRow({
         <span title={artifact.name} className="truncate font-medium text-base text-fg">
           {artifact.name}
         </span>{' '}
-        <span className="truncate text-fg-muted text-sm">{meta}</span>{' '}
+        <ArtifactMeta artifact={artifact} projectName={projectName} />{' '}
         <TagChips tags={artifact.tags} className="mt-1" />
       </span>{' '}
       <ArtifactSignals

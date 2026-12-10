@@ -209,6 +209,7 @@
   "web.artifact.meta": "{{version}} · {{time}}",
   "web.artifact.inProject": "{{project}} · {{meta}}",
   "web.artifact.place": "{{project}} / {{folder}}",
+  "web.artifact.pdfViewOnly": "PDF · View only",
   "web.artifact.comments_one": "{{count}} comment",
   "web.artifact.comments_other": "{{count}} comments",
   "web.artifact.shared": "Shared",

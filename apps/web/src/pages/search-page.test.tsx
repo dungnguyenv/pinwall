@@ -81,6 +81,7 @@ test('all artifacts lists everything with project names in list view', async () 
           id: 'art_2',
           name: 'Security report',
           kind: 'markdown',
+          current_version: fx.version({ entry_path: 'README.md' }),
           updated_at: hoursAgo(26),
         }),
       ]),
@@ -94,8 +95,8 @@ test('all artifacts lists everything with project names in list view', async () 
   const list = await screen.findByRole('list', { name: 'All artifacts' });
   const rows = within(list).getAllByRole('link');
   expect(rows.map((row) => row.getAttribute('href'))).toEqual(['/a/art_1', '/a/art_2']);
-  expect(rows[0]).toHaveAccessibleName('Bảng giá 2027 Launch site · v5 · 1 hour ago');
-  expect(rows[1]).toHaveAccessibleName('Security report Default · v1 · yesterday');
+  expect(rows[0]).toHaveAccessibleName('Bảng giá 2027 Launch site · v5 · 1 hour ago HTML');
+  expect(rows[1]).toHaveAccessibleName('Security report Default · v1 · yesterday Markdown');
   expect(requests).toEqual(['?limit=48']);
   await waitFor(() => expect(document.title).toBe('All artifacts · Pinwall'));
 });

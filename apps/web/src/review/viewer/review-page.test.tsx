@@ -187,6 +187,20 @@ test('a version URL shows that version and offers the latest', async () => {
   ).not.toBeInTheDocument();
 });
 
+test('the review header shows the selected version format and flags a PDF before the frame is ready', async () => {
+  const s = serveReview({ versionPage: 1 });
+  s.versions[2] = versionOf(1, { entry_path: 'report.pdf' });
+  const { user } = renderRoute('/a/art_1/v/1', { me: reviewer });
+
+  await frameOf(1);
+  expect(await screen.findByText('PDF · View only')).toBeVisible();
+
+  await user.click(screen.getByRole('link', { name: 'View latest' }));
+  await frameOf(3);
+  expect(await screen.findByText('HTML')).toBeVisible();
+  expect(screen.queryByText('PDF · View only')).not.toBeInTheDocument();
+});
+
 test('a renewed grant keeps the page on screen', async () => {
   serveReview();
   let grants = 0;

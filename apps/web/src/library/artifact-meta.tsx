@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ArtifactSummary } from '../api/dto.ts';
 import { formatRelativeTime } from '../lib/format.ts';
 import { Badge, cn } from '../ui/index.ts';
+import { ArtifactFormatBadge } from './artifact-format.tsx';
 
 /**
  * Where an artifact sits: its project's name, then its folder's when it is in
@@ -19,8 +20,14 @@ export function artifactPlace(
     : projectName;
 }
 
-/** "v3 · 2 hours ago", with the project (and folder) in front when the project is given. */
-export function useArtifactMeta(artifact: ArtifactSummary, projectName?: string): string {
+/** The version and update time, with the project and folder in front when given. */
+export function ArtifactMeta({
+  artifact,
+  projectName,
+}: {
+  artifact: ArtifactSummary;
+  projectName?: string;
+}) {
   const { t } = useTranslation();
   const time = formatRelativeTime(artifact.updated_at);
   const version = artifact.current_version;
@@ -30,9 +37,15 @@ export function useArtifactMeta(artifact: ArtifactSummary, projectName?: string)
         time,
       })
     : time;
-  return projectName
+  const detail = projectName
     ? t('web.artifact.inProject', { project: artifactPlace(t, projectName, artifact.folder), meta })
     : meta;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate text-fg-muted text-sm">{detail}</span>{' '}
+      <ArtifactFormatBadge entryPath={version?.entry_path} />
+    </span>
+  );
 }
 
 /**

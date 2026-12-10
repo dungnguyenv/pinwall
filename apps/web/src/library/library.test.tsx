@@ -48,7 +48,12 @@ test('cards show thumbnail or generated card, version, comments and sharing', as
       open_thread_count: 2,
       share_link_count: 1,
     }),
-    fx.artifact({ id: 'art_2', name: 'Security report', kind: 'markdown' }),
+    fx.artifact({
+      id: 'art_2',
+      name: 'Security report',
+      kind: 'markdown',
+      current_version: fx.version({ entry_path: 'README.md' }),
+    }),
     fx.artifact({
       id: 'art_3',
       name: 'pricing-2027',
@@ -69,7 +74,7 @@ test('cards show thumbnail or generated card, version, comments and sharing', as
   expect(within(pricing).getByText('2 comments')).toBeInTheDocument();
   expect(within(pricing).getByText('Shared')).toBeInTheDocument();
   // Everything the card shows is in the link's name, the artifact's name first.
-  expect(pricing).toHaveAccessibleName('Pricing v3 · 2 hours ago 2 comments Shared');
+  expect(pricing).toHaveAccessibleName('Pricing v3 · 2 hours ago HTML 2 comments Shared');
 
   const report = screen.getByRole('link', { name: artifactLink('Security report') });
   expect(report.querySelector('img')).toBeNull();
@@ -129,6 +134,47 @@ async function viewOption(name: 'Grid' | 'List') {
   const group = await screen.findByRole('radiogroup', { name: 'View' });
   return within(group).getByRole('radio', { name });
 }
+
+test('grid and list show the current entry format, including view-only PDFs with a thumbnail', async () => {
+  serveSidebar();
+  serveArtifacts(() =>
+    HttpResponse.json(
+      fx.page([
+        fx.artifact({ id: 'art_1', name: 'Pricing' }),
+        fx.artifact({
+          id: 'art_2',
+          name: 'Notes',
+          kind: 'markdown',
+          current_version: fx.version({ entry_path: 'README.md' }),
+        }),
+        fx.artifact({
+          id: 'art_3',
+          name: 'Report',
+          current_version: fx.version({ entry_path: 'docs/report.PDF', has_thumbnail: true }),
+        }),
+        fx.artifact({
+          id: 'art_4',
+          name: 'Data export',
+          current_version: fx.version({ entry_path: 'data.csv' }),
+        }),
+      ]),
+    ),
+  );
+  const { user } = renderRoute('/', { me });
+
+  for (const view of ['Grid', 'List'] as const) {
+    await user.click(await viewOption(view));
+    const pricing = await screen.findByRole('link', { name: artifactLink('Pricing') });
+    expect(within(pricing).getByText('HTML')).toBeInTheDocument();
+    const notes = screen.getByRole('link', { name: artifactLink('Notes') });
+    expect(within(notes).getByText('Markdown')).toBeInTheDocument();
+    const report = screen.getByRole('link', { name: artifactLink('Report') });
+    expect(within(report).getByText('PDF · View only')).toBeInTheDocument();
+    expect(report).toHaveAccessibleName(/PDF · View only/);
+    const exportLink = screen.getByRole('link', { name: artifactLink('Data export') });
+    expect(within(exportLink).queryByText('HTML')).not.toBeInTheDocument();
+  }
+});
 
 test('grid or list is remembered per user', async () => {
   serveOneArtifact();

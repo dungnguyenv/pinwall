@@ -8,6 +8,7 @@ import type { ArtifactSummary, VersionList, VersionSummary } from '../../api/dto
 import { useProject } from '../../api/library.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
 import { claimHeadingFocus, HeadingFocusContext } from '../../app/shell/page-header.tsx';
+import { ArtifactFormatBadge } from '../../library/artifact-format.tsx';
 import { folderPath } from '../../library/folders/folder-collection.tsx';
 import { EditTagsDialog } from '../../library/tags/edit-tags-dialog.tsx';
 import { Button, MenuItem, Skeleton } from '../../ui/index.ts';
@@ -139,118 +140,123 @@ export function TopBar(p: TopBarProps) {
   const versionCount = p.versions.hasNextPage
     ? Math.max(p.versionList.length, 2)
     : p.versionList.length;
+  const formatBadge = <ArtifactFormatBadge entryPath={p.shownVersion?.entry_path} />;
   return (
-    <header className="flex h-(--topbar-height) shrink-0 items-center gap-1 border-border border-b bg-canvas px-2 md:gap-1.5 md:px-3">
-      <Breadcrumb artifact={p.artifact} phone={p.phone} headingRef={p.headingRef} />
-      {p.shown === null ? null : (
-        <VersionSwitcher
+    <header className="flex min-h-(--topbar-height) shrink-0 flex-col justify-center border-border border-b bg-canvas md:h-(--topbar-height)">
+      <div className="flex h-10 items-center gap-1 px-2 md:h-full md:gap-1.5 md:px-3">
+        <Breadcrumb artifact={p.artifact} phone={p.phone} headingRef={p.headingRef} />
+        {p.phone ? null : formatBadge}
+        {p.shown === null ? null : (
+          <VersionSwitcher
+            shown={p.shown}
+            versions={p.versions}
+            list={p.versionList}
+            meId={p.meId}
+            older={p.older}
+            newer={p.newer}
+            onChoose={p.onVersion}
+          />
+        )}
+        <TagsControl
+          artifact={p.artifact}
+          editable={mayEditTags}
+          onEdit={() => setEditingTags(true)}
+        />
+        <div className="min-w-2 flex-1" />
+        {!p.phone && action !== undefined ? (
+          <Button
+            asChild
+            variant="secondary"
+            size="sm"
+            leadingIcon={<ExternalLink />}
+            className="max-w-36"
+          >
+            <a href={action.url} target="_blank" rel="noopener noreferrer">
+              <span className="truncate">{action.label}</span>
+            </a>
+          </Button>
+        ) : null}
+        {p.phone ? null : (
+          <DevicePicker
+            device={p.device}
+            customWidth={p.customWidth}
+            scale={p.scale}
+            onDevice={p.onDevice}
+            onCustomWidth={p.onCustomWidth}
+          />
+        )}
+        {p.phone ? null : (
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            leadingIcon={<GitCompareArrows />}
+            className="px-2.5 text-fg-muted hover:text-fg lg:px-3"
+          >
+            <Link to={p.compareHref}>
+              <span className="max-lg:sr-only">{t('web.review.compare')}</span>
+            </Link>
+          </Button>
+        )}
+        {p.canComment ? (
+          <CommentModeToggle on={p.commentMode} onToggle={p.onCommentMode} disabled={p.viewOnly} />
+        ) : null}
+        <CommentsToggle open={p.commentsOpen} count={p.openCount} onToggle={p.onComments} />
+        {p.phone ? null : (
+          <Button
+            size="sm"
+            leadingIcon={<Share />}
+            className="ml-0.5"
+            disabled={p.shown === null}
+            onClick={() => setSharing(true)}
+          >
+            {t('web.review.share')}
+          </Button>
+        )}
+        <ReviewMenu
+          artifact={p.artifact}
           shown={p.shown}
-          versions={p.versions}
-          list={p.versionList}
-          meId={p.meId}
-          older={p.older}
-          newer={p.newer}
-          onChoose={p.onVersion}
-        />
-      )}
-      <TagsControl
-        artifact={p.artifact}
-        editable={mayEditTags}
-        onEdit={() => setEditingTags(true)}
-      />
-      <div className="min-w-2 flex-1" />
-      {!p.phone && action !== undefined ? (
-        <Button
-          asChild
-          variant="secondary"
-          size="sm"
-          leadingIcon={<ExternalLink />}
-          className="max-w-36"
-        >
-          <a href={action.url} target="_blank" rel="noopener noreferrer">
-            <span className="truncate">{action.label}</span>
-          </a>
-        </Button>
-      ) : null}
-      {p.phone ? null : (
-        <DevicePicker
-          device={p.device}
-          customWidth={p.customWidth}
-          scale={p.scale}
-          onDevice={p.onDevice}
-          onCustomWidth={p.onCustomWidth}
-        />
-      )}
-      {p.phone ? null : (
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          leadingIcon={<GitCompareArrows />}
-          className="px-2.5 text-fg-muted hover:text-fg lg:px-3"
-        >
-          <Link to={p.compareHref}>
-            <span className="max-lg:sr-only">{t('web.review.compare')}</span>
-          </Link>
-        </Button>
-      )}
-      {p.canComment ? (
-        <CommentModeToggle on={p.commentMode} onToggle={p.onCommentMode} disabled={p.viewOnly} />
-      ) : null}
-      <CommentsToggle open={p.commentsOpen} count={p.openCount} onToggle={p.onComments} />
-      {p.phone ? null : (
-        <Button
-          size="sm"
-          leadingIcon={<Share />}
-          className="ml-0.5"
-          disabled={p.shown === null}
-          onClick={() => setSharing(true)}
-        >
-          {t('web.review.share')}
-        </Button>
-      )}
-      <ReviewMenu
-        artifact={p.artifact}
-        shown={p.shown}
-        shownVersion={p.shownVersion}
-        follow={p.follow}
-        versionCount={versionCount}
-        onFullScreen={p.onFullScreen}
-        onShortcuts={p.onShortcuts}
-        onEditTags={() => setEditingTags(true)}
-        extra={
-          p.phone ? (
-            <>
-              {action === undefined ? null : (
-                <MenuItem asChild icon={<ExternalLink />}>
-                  <a href={action.url} target="_blank" rel="noopener noreferrer">
-                    {action.label}
-                  </a>
+          shownVersion={p.shownVersion}
+          follow={p.follow}
+          versionCount={versionCount}
+          onFullScreen={p.onFullScreen}
+          onShortcuts={p.onShortcuts}
+          onEditTags={() => setEditingTags(true)}
+          extra={
+            p.phone ? (
+              <>
+                {action === undefined ? null : (
+                  <MenuItem asChild icon={<ExternalLink />}>
+                    <a href={action.url} target="_blank" rel="noopener noreferrer">
+                      {action.label}
+                    </a>
+                  </MenuItem>
+                )}
+                <MenuItem asChild icon={<GitCompareArrows />}>
+                  <Link to={p.compareHref}>{t('web.review.compare')}</Link>
                 </MenuItem>
-              )}
-              <MenuItem asChild icon={<GitCompareArrows />}>
-                <Link to={p.compareHref}>{t('web.review.compare')}</Link>
-              </MenuItem>
-              <MenuItem
-                icon={<Share />}
-                disabled={p.shown === null}
-                onSelect={() => setSharing(true)}
-              >
-                {t('web.review.share')}
-              </MenuItem>
-            </>
-          ) : undefined
-        }
-      />
-      <ShareDialog
-        open={sharing}
-        onOpenChange={setSharing}
-        artifact={p.artifact}
-        shown={p.shownVersion}
-      />
-      {mayEditTags ? (
-        <EditTagsDialog artifact={p.artifact} open={editingTags} onOpenChange={setEditingTags} />
-      ) : null}
+                <MenuItem
+                  icon={<Share />}
+                  disabled={p.shown === null}
+                  onSelect={() => setSharing(true)}
+                >
+                  {t('web.review.share')}
+                </MenuItem>
+              </>
+            ) : undefined
+          }
+        />
+        <ShareDialog
+          open={sharing}
+          onOpenChange={setSharing}
+          artifact={p.artifact}
+          shown={p.shownVersion}
+        />
+        {mayEditTags ? (
+          <EditTagsDialog artifact={p.artifact} open={editingTags} onOpenChange={setEditingTags} />
+        ) : null}
+      </div>
+      {p.phone ? <div className="mx-2 mb-1 empty:hidden">{formatBadge}</div> : null}
     </header>
   );
 }
