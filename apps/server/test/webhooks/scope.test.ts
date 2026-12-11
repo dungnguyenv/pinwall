@@ -4,6 +4,7 @@ import { createSignedInUser } from '../helpers/auth.ts';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects } from '../helpers/db.ts';
 import { publishFiles } from '../helpers/publish.ts';
+import { userWithEmail } from '../helpers/webhooks.ts';
 
 const hook = (name: string, owners?: string[]) => ({
   name,
@@ -20,17 +21,6 @@ describe.each(dialects)('webhook scope on %s', (dialect) => {
   let ctx: TestContext;
   afterEach(() => ctx.close());
 
-  /** An oidc user whose email is known up front, so the config can name it as an owner. */
-  async function userWithEmail(email: string | null, verified = true) {
-    const signed = await createSignedInUser(ctx, { kind: 'oidc' });
-    await ctx.deps.db.db
-      .updateTable('users')
-      .set({ email, email_verified: verified ? 1 : 0 })
-      .where('id', '=', signed.user.id)
-      .execute();
-    return signed.user;
-  }
-
   test('personal mode keeps the webhooks that name the project owner', async () => {
     ctx = await createTestContext({
       dialect,
@@ -40,7 +30,7 @@ describe.each(dialects)('webhook scope on %s', (dialect) => {
         hook('theirs', ['bob@example.test']),
       ]),
     });
-    const ada = await userWithEmail('Ada@Example.test');
+    const ada = (await userWithEmail(ctx, 'Ada@Example.test')).user;
     const { artifact } = await publishFiles(ctx, ada, { 'index.html': '<p>x</p>' });
     const db = ctx.deps.db.db;
     const names = (await webhooksInScope(ctx.deps, db, artifact.project_id)).map((w) => w.name);
@@ -58,8 +48,8 @@ describe.each(dialects)('webhook scope on %s', (dialect) => {
       env: env('personal', [hook('mine', ['ada@example.test'])]),
     });
     const db = ctx.deps.db.db;
-    const unverified = await userWithEmail('ada@example.test', false);
-    const noEmail = await userWithEmail(null);
+    const unverified = (await userWithEmail(ctx, 'ada@example.test', false)).user;
+    const noEmail = (await userWithEmail(ctx, null)).user;
     for (const user of [unverified, noEmail]) {
       const { artifact } = await publishFiles(ctx, user, { 'index.html': '<p>x</p>' });
       expect(await webhooksInScope(ctx.deps, db, artifact.project_id)).toEqual([]);
@@ -73,7 +63,7 @@ describe.each(dialects)('webhook scope on %s', (dialect) => {
     });
     const db = ctx.deps.db.db;
     expect(await webhooksInScope(ctx.deps, db, 'prj_missing')).toEqual([]);
-    const ada = await userWithEmail('ada@example.test');
+    const ada = (await userWithEmail(ctx, 'ada@example.test')).user;
     const { artifact } = await publishFiles(ctx, ada, { 'index.html': '<p>x</p>' });
     await db
       .updateTable('projects')

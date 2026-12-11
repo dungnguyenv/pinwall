@@ -5,6 +5,7 @@ import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects } from '../helpers/db.ts';
 import { publishFiles } from '../helpers/publish.ts';
 import { restClient } from '../helpers/rest.ts';
+import { userWithEmail } from '../helpers/webhooks.ts';
 
 const SECRET_PATH = '/services/T0/B0/s3cr3t-token';
 const SECRET_HEADER = 'Bearer header-secret-value';
@@ -15,17 +16,6 @@ const webhooks = (list: unknown[]) => ({ PINWALL_WEBHOOKS: JSON.stringify({ webh
 describe.each(dialects)('GET /webhooks on %s', (dialect) => {
   let ctx: TestContext;
   afterEach(() => ctx.close());
-
-  /** An oidc user whose email the config can name before the user exists. */
-  async function userWithEmail(email: string | null, verified = true) {
-    const signed = await createSignedInUser(ctx, { kind: 'oidc' });
-    await ctx.deps.db.db
-      .updateTable('users')
-      .set({ email, email_verified: verified ? 1 : 0 })
-      .where('id', '=', signed.user.id)
-      .execute();
-    return signed;
-  }
 
   const personal = (list: unknown[]) =>
     createTestContext({
@@ -47,9 +37,9 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
       mine,
       { name: 'other', url: 'https://hooks.example.test/other', owners: ['bob@example.test'] },
     ]);
-    const owner = await userWithEmail(OWNER_EMAIL);
-    const viewer = await userWithEmail('viewer@example.test');
-    const stranger = await userWithEmail('stranger@example.test');
+    const owner = await userWithEmail(ctx, OWNER_EMAIL);
+    const viewer = await userWithEmail(ctx, 'viewer@example.test');
+    const stranger = await userWithEmail(ctx, 'stranger@example.test');
     const { artifact } = await publishFiles(ctx, owner.user, { 'index.html': '<p>x</p>' });
     await ctx.deps.db.db
       .insertInto('project_members')
@@ -75,13 +65,13 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
     expect(asStranger.status).toBe(404);
     expect(asStranger.body).toMatchObject({ error: { code: 'not_found' } });
 
-    const bob = await userWithEmail('bob@example.test');
+    const bob = await userWithEmail(ctx, 'bob@example.test');
     const bobs = await publishFiles(ctx, bob.user, { 'index.html': '<p>y</p>' });
     const own = await restClient(ctx, bob.cookie).get(
       `/webhooks?project_id=${bobs.artifact.project_id}`,
     );
     expect(own.body).toEqual({ items: [{ name: 'other', title: 'other' }] });
-    const third = await userWithEmail('third@example.test');
+    const third = await userWithEmail(ctx, 'third@example.test');
     const thirds = await publishFiles(ctx, third.user, { 'index.html': '<p>z</p>' });
     const none = await restClient(ctx, third.cookie).get(
       `/webhooks?project_id=${thirds.artifact.project_id}`,
@@ -91,7 +81,7 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
 
   test('needs a project_id and a signed-in caller', async () => {
     ctx = await personal([mine]);
-    const owner = await userWithEmail(OWNER_EMAIL);
+    const owner = await userWithEmail(ctx, OWNER_EMAIL);
     expect((await restClient(ctx, owner.cookie).get('/webhooks')).status).toBe(400);
     expect((await ctx.request('/api/v1/webhooks?project_id=prj_x')).status).toBe(401);
   });
@@ -106,7 +96,7 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ items: [] });
 
-    const unverified = await userWithEmail(OWNER_EMAIL, false);
+    const unverified = await userWithEmail(ctx, OWNER_EMAIL, false);
     const second = await publishFiles(ctx, unverified.user, { 'index.html': '<p>y</p>' });
     const other = await restClient(ctx, unverified.cookie).get(
       `/webhooks?project_id=${second.artifact.project_id}`,
@@ -117,7 +107,7 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
 
   test('owner emails match ignoring case', async () => {
     ctx = await personal([mine]);
-    const owner = await userWithEmail('Ada@EXAMPLE.test');
+    const owner = await userWithEmail(ctx, 'Ada@EXAMPLE.test');
     const { artifact } = await publishFiles(ctx, owner.user, { 'index.html': '<p>x</p>' });
     const res = await restClient(ctx, owner.cookie).get(
       `/webhooks?project_id=${artifact.project_id}`,
@@ -160,7 +150,7 @@ describe.each(dialects)('GET /webhooks on %s', (dialect) => {
 
   test('the answer holds no URL, header, body or owner', async () => {
     ctx = await personal([mine]);
-    const owner = await userWithEmail(OWNER_EMAIL);
+    const owner = await userWithEmail(ctx, OWNER_EMAIL);
     const { artifact } = await publishFiles(ctx, owner.user, { 'index.html': '<p>x</p>' });
     const res = await restClient(ctx, owner.cookie).get(
       `/webhooks?project_id=${artifact.project_id}`,

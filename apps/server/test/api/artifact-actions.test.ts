@@ -1,5 +1,6 @@
 import { ArtifactSummary } from '@pinwall/shared';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { toArtifactSummary } from '../../src/api/artifacts.ts';
 import { SYSTEM_SCOPE } from '../../src/domain/spaces.ts';
 import { transferContent } from '../../src/domain/transfer.ts';
 import { createSignedInUser } from '../helpers/auth.ts';
@@ -194,6 +195,7 @@ describe.each(dialects)('artifact webhook actions on %s', (dialect) => {
     expect((await api.patch(path, { external_action: action })).status).toBe(200);
 
     // The same database as if Pinwall restarted without the webhook.
+    const configured = ctx.deps.config.webhooks;
     ctx.deps.config = { ...ctx.deps.config, webhooks: [] };
     expect(ArtifactSummary.parse((await api.get(path)).body)).toMatchObject({
       external_action: { ...action, available: false },
@@ -202,15 +204,73 @@ describe.each(dialects)('artifact webhook actions on %s', (dialect) => {
     const replaced = await api.patch(path, { external_action: link });
     expect(ArtifactSummary.parse(replaced.body)).toMatchObject({ external_action: link });
 
-    ctx.deps.config = {
-      ...ctx.deps.config,
-      webhooks: [{ ...hook, owners: [OWNER_EMAIL] } as never],
-    };
+    ctx.deps.config = { ...ctx.deps.config, webhooks: configured };
     expect((await api.patch(path, { external_action: action })).status).toBe(200);
     ctx.deps.config = { ...ctx.deps.config, webhooks: [] };
     const removed = await api.patch(path, { external_action: null });
     expect(removed.status).toBe(200);
     expect(ArtifactSummary.parse(removed.body)).not.toHaveProperty('external_action');
+  });
+
+  test('availability is worked out per project in one page', async () => {
+    ctx = await open([{ ...hook, owners: [OWNER_EMAIL] }]);
+    const ada = await userWithEmail(ctx, OWNER_EMAIL);
+    const bob = await userWithEmail(ctx, 'bob@example.test');
+    const adas = await publishFiles(ctx, ada.user, { 'index.html': '<p>a</p>' });
+    const bobs = await publishFiles(ctx, bob.user, { 'index.html': '<p>b</p>' });
+    expect(adas.artifact.project_id).not.toBe(bobs.artifact.project_id);
+    const stored = JSON.stringify(action);
+    await ctx.deps.db.db
+      .updateTable('artifacts')
+      .set({ external_action: stored })
+      .where('id', 'in', [adas.artifact.id, bobs.artifact.id])
+      .execute();
+
+    // No personal-mode REST page holds two owners' artifacts, so one summary page is built
+    // directly, as the system scope sees both projects.
+    const rows = await ctx.deps.db.db
+      .selectFrom('artifacts')
+      .selectAll()
+      .where('id', 'in', [adas.artifact.id, bobs.artifact.id])
+      .execute();
+    const page = await toArtifactSummary(ctx.deps, SYSTEM_SCOPE, rows);
+    const availability = Object.fromEntries(
+      page.map((item) => [
+        item.id,
+        item.external_action && 'available' in item.external_action
+          ? item.external_action.available
+          : undefined,
+      ]),
+    );
+    expect(availability).toEqual({ [adas.artifact.id]: true, [bobs.artifact.id]: false });
+
+    const asBob = await restClient(ctx, bob.cookie).get(`/artifacts/${bobs.artifact.id}`);
+    expect(ArtifactSummary.parse(asBob.body)).toMatchObject({
+      external_action: { ...action, available: false },
+    });
+  });
+
+  test('a stored action that is not a valid action is left out of the summary', async () => {
+    ctx = await open([{ ...hook, owners: [OWNER_EMAIL] }]);
+    const owner = await userWithEmail(ctx, OWNER_EMAIL);
+    const { artifact } = await publishFiles(ctx, owner.user, { 'index.html': '<p>x</p>' });
+    const api = restClient(ctx, owner.cookie);
+    for (const stored of ['{"label":"x","webhook":42}', 'not json']) {
+      await ctx.deps.db.db
+        .updateTable('artifacts')
+        .set({ external_action: stored })
+        .where('id', '=', artifact.id)
+        .execute();
+      const one = await api.get(`/artifacts/${artifact.id}`);
+      expect(one.status).toBe(200);
+      expect(one.body).not.toHaveProperty('external_action');
+      const list = await api.get<{ items: object[] }>(
+        `/artifacts?project_id=${artifact.project_id}`,
+      );
+      expect(list.status).toBe(200);
+      expect(list.body.items).toHaveLength(1);
+      expect(list.body.items[0]).not.toHaveProperty('external_action');
+    }
   });
 
   test('a transferred project makes the action unavailable', async () => {
