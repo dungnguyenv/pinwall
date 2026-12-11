@@ -18,6 +18,8 @@ export type ErrorCode =
   | 'invalid_credentials'
   | 'access_denied'
   | 'quota_exceeded'
+  | 'bad_gateway'
+  | 'gateway_timeout'
   | 'internal';
 
 export class AppError extends Error {
@@ -65,3 +67,11 @@ export const rateLimited = (retryAfterSeconds: number) =>
   new AppError('rate_limited', 429, `Too many requests. Retry in ${retryAfterSeconds} seconds.`, {
     retry_after_seconds: retryAfterSeconds,
   });
+
+/** A server Pinwall called for the caller (a webhook) refused, or could not be reached. */
+export const badGateway = (message: string, details?: Record<string, unknown>) =>
+  new AppError('bad_gateway', 502, message, details);
+
+/** A server Pinwall called for the caller (a webhook) did not answer in time. */
+export const gatewayTimeout = (message: string, details?: Record<string, unknown>) =>
+  new AppError('gateway_timeout', 504, message, details);

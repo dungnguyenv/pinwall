@@ -50,9 +50,16 @@ interface ErrorReply {
   details?: Record<string, unknown>;
 }
 
-/** What may be shown for `err`. Anything that is not a 4xx we raised on purpose stays private. */
+/** A 502 or 504 raised on purpose: what a server we called answered, with nothing of its own to hide. */
+const isUpstreamFailure = (err: AppError): boolean =>
+  err.code === 'bad_gateway' || err.code === 'gateway_timeout';
+
+/** What may be shown for `err`. Anything that is not a 4xx (or a webhook's 502 or 504) we raised on purpose stays private. */
 function toReply(err: Error, requestId: string): ErrorReply {
-  if (err instanceof AppError && err.status >= 400 && err.status < 500) {
+  if (
+    err instanceof AppError &&
+    ((err.status >= 400 && err.status < 500) || isUpstreamFailure(err))
+  ) {
     return {
       status: err.status as ContentfulStatusCode,
       code: err.code,
@@ -127,13 +134,13 @@ function respond(c: Context, reply: ErrorReply): Response {
 
 /**
  * `app.onError`: an HTML page for browsers, `{ error: { code, message, details? } }` for
- * everyone else. 4xx `AppError`s show their message; anything else is logged in full and
+ * everyone else. 4xx `AppError`s, and the 502 and 504 of a webhook, show their message; anything else is logged in full and
  * answered with a generic 500 that names only the request id.
  */
 export const errorHandler: ErrorHandler = (err, c) => {
   const requestId = requestIdOf(c);
   const reply = toReply(err, requestId);
-  if (reply.status >= 500) {
+  if (reply.code === 'internal') {
     const fields = {
       err,
       request_id: requestId,
