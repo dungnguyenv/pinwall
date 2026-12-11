@@ -652,3 +652,255 @@ test('parseList splits on commas and whitespace and drops empties', () => {
   expect(parseList('')).toEqual([]);
   expect(parseList(' a, b ,,c  d\n')).toEqual(['a', 'b', 'c', 'd']);
 });
+
+describe('webhooks', () => {
+  const spec = {
+    webhooks: [
+      {
+        name: 'multica-autopilot',
+        owners: ['Lead@Example.com'],
+        method: 'POST',
+        url: 'https://multica.example/api/autopilot/webhooks/7f3c?source=pinwall',
+        headers: { Authorization: 'Bearer abc' },
+        body: {
+          artifact_id: '{{artifact.id}}',
+          artifact_name: '{{artifact.name}}',
+          review_url: '{{review_url}}',
+          version: '{{version.number}}',
+          requested_by: '{{user.email}}',
+        },
+      },
+    ],
+  };
+  const personal = { PINWALL_VISIBILITY: 'personal' };
+  const entry = (o: Record<string, unknown> = {}) => ({
+    name: 'w',
+    owners: ['a@x.test'],
+    url: 'https://h.test/p',
+    ...o,
+  });
+  const withHooks = (webhooks: unknown[], env: Record<string, string> = personal) => ({
+    ...env,
+    PINWALL_WEBHOOKS: JSON.stringify({ webhooks }),
+  });
+  const refusal = (field: string) => [
+    expect.stringMatching(new RegExp(`^PINWALL_WEBHOOKS: webhook "w": ${field}`)),
+  ];
+
+  test('unset gives no webhooks and no warning', () => {
+    const c = loadConfig({});
+    expect(c.webhooks).toEqual([]);
+    expect(c.webhooksAllowHttp).toBe(false);
+    expect(c.warnings).toEqual([]);
+  });
+
+  test('loads the spec example from the variable and from a file', () => {
+    const json = JSON.stringify(spec);
+    const direct = loadConfig({ ...personal, PINWALL_WEBHOOKS: json });
+    const viaFile = loadConfig(
+      { ...personal, PINWALL_WEBHOOKS_FILE: '/run/webhooks' },
+      { readFile: () => `${json}\n` },
+    );
+    for (const c of [direct, viaFile]) {
+      expect(c.webhooks).toEqual([
+        {
+          name: 'multica-autopilot',
+          title: 'multica-autopilot',
+          method: 'POST',
+          url: 'https://multica.example/api/autopilot/webhooks/7f3c?source=pinwall',
+          headers: { Authorization: 'Bearer abc' },
+          body: spec.webhooks[0]?.body,
+          owners: ['lead@example.com'],
+        },
+      ]);
+      expect(c.warnings).toEqual([]);
+    }
+  });
+
+  test('keeps a given title and method, and a webhook without headers or body', () => {
+    const c = loadConfig(
+      withHooks([entry({ title: 'Ship it', method: 'GET' })], { PINWALL_VISIBILITY: 'personal' }),
+    );
+    expect(c.webhooks).toEqual([
+      {
+        name: 'w',
+        title: 'Ship it',
+        method: 'GET',
+        url: 'https://h.test/p',
+        headers: {},
+        owners: ['a@x.test'],
+      },
+    ]);
+  });
+
+  test('in team mode owners are empty', () => {
+    const c = loadConfig(withHooks([{ name: 'w', url: 'https://h.test/p' }], {}));
+    expect(c.webhooks[0]?.owners).toEqual([]);
+  });
+
+  test('an empty list is fine', () => {
+    expect(loadConfig(withHooks([], {})).webhooks).toEqual([]);
+  });
+
+  test('refuses what is not JSON, without quoting it', () => {
+    const issues = issuesOf({ PINWALL_WEBHOOKS: '{"webhooks": [ SECRET-TOKEN' });
+    expect(issues).toEqual([expect.stringMatching(/^PINWALL_WEBHOOKS: .*JSON/)]);
+    expect(issues.join()).not.toContain('SECRET-TOKEN');
+  });
+
+  test('refuses JSON of the wrong shape', () => {
+    for (const value of ['[]', '"x"', 'null', '{}', '{"webhooks": {}}', '{"hooks": []}']) {
+      expect(issuesOf({ PINWALL_WEBHOOKS: value }), value).toEqual([
+        expect.stringMatching(/^PINWALL_WEBHOOKS: /),
+      ]);
+    }
+    expect(issuesOf({ PINWALL_WEBHOOKS: '{"webhooks": [3]}' })).toEqual([
+      expect.stringMatching(/^PINWALL_WEBHOOKS: webhooks\[0\]: /),
+    ]);
+  });
+
+  test('refuses a bad name', () => {
+    for (const name of ['W', 'a b', '-a', 'a'.repeat(41), '']) {
+      expect(issuesOf(withHooks([entry({ name })])), name).toEqual([
+        expect.stringMatching(/^PINWALL_WEBHOOKS: (webhook ".*"|webhooks\[0\]): name /),
+      ]);
+    }
+    expect(issuesOf(withHooks([entry({ name: undefined })]))).toEqual([
+      expect.stringMatching(/^PINWALL_WEBHOOKS: webhooks\[0\]: name is required/),
+    ]);
+  });
+
+  test('refuses a duplicate name', () => {
+    expect(issuesOf(withHooks([entry(), entry()]))).toEqual(refusal('name '));
+  });
+
+  test('refuses more than 50 webhooks', () => {
+    const many = Array.from({ length: 51 }, (_, i) => entry({ name: `w${i}` }));
+    expect(issuesOf(withHooks(many))).toEqual([expect.stringMatching(/^PINWALL_WEBHOOKS: .*50/)]);
+    expect(loadConfig(withHooks(many.slice(0, 50))).webhooks).toHaveLength(50);
+  });
+
+  test('refuses a value over 64 KiB', () => {
+    const big = withHooks([entry({ body: { pad: 'x'.repeat(65_536) } })]);
+    expect(issuesOf(big)).toEqual([expect.stringMatching(/^PINWALL_WEBHOOKS: .*64 KiB/)]);
+  });
+
+  test('refuses a bad method', () => {
+    for (const method of ['DELETE', 'post', 3]) {
+      expect(issuesOf(withHooks([entry({ method })])), String(method)).toEqual(refusal('method '));
+    }
+    for (const method of ['POST', 'PUT', 'PATCH', 'GET']) {
+      expect(loadConfig(withHooks([entry({ method })])).webhooks[0]?.method).toBe(method);
+    }
+  });
+
+  test('refuses a field it does not know', () => {
+    expect(issuesOf(withHooks([entry({ retries: 3 })]))).toEqual(refusal('retries '));
+  });
+
+  test('refuses a bad URL and one with a user name or password', () => {
+    for (const url of ['nope', '/relative', 'ftp://h.test/', 'file:///etc/passwd', 5]) {
+      expect(issuesOf(withHooks([entry({ url })])), String(url)).toEqual(refusal('url '));
+    }
+    for (const url of ['https://user@h.test/p', 'https://user:pw@h.test/p']) {
+      const issues = issuesOf(withHooks([entry({ url })]));
+      expect(issues, url).toEqual(refusal('url '));
+      expect(issues.join()).not.toContain('pw@');
+    }
+  });
+
+  test('refuses an http: URL unless PINWALL_WEBHOOKS_ALLOW_HTTP is true', () => {
+    const http = withHooks([entry({ url: 'http://h.internal/p' })]);
+    expect(issuesOf(http)).toEqual([
+      expect.stringMatching(
+        /^PINWALL_WEBHOOKS: webhook "w": url .*https.*PINWALL_WEBHOOKS_ALLOW_HTTP=true/,
+      ),
+    ]);
+    expect(issuesOf({ ...http, PINWALL_WEBHOOKS_ALLOW_HTTP: 'false' })).toHaveLength(1);
+
+    const allowed = loadConfig({ ...http, PINWALL_WEBHOOKS_ALLOW_HTTP: 'true' });
+    expect(allowed.webhooks[0]?.url).toBe('http://h.internal/p');
+    expect(allowed.webhooksAllowHttp).toBe(true);
+    expect(allowed.warnings).toEqual([
+      expect.stringMatching(/PINWALL_WEBHOOKS_ALLOW_HTTP.*"w".*unencrypted/),
+    ]);
+    expect(allowed.warnings[0]).not.toContain('h.internal');
+  });
+
+  test('allowing http: warns about nothing when every URL is https:', () => {
+    const c = loadConfig({ ...withHooks([entry()]), PINWALL_WEBHOOKS_ALLOW_HTTP: 'true' });
+    expect(c.warnings).toEqual([]);
+  });
+
+  test('refuses a body with GET', () => {
+    expect(issuesOf(withHooks([entry({ method: 'GET', body: { a: 1 } })]))).toEqual(
+      refusal('body '),
+    );
+  });
+
+  test('refuses each header Pinwall sets itself', () => {
+    for (const name of [
+      'Host',
+      'content-length',
+      'Connection',
+      'TRANSFER-ENCODING',
+      'Idempotency-Key',
+    ]) {
+      expect(issuesOf(withHooks([entry({ headers: { [name]: 'x' } })])), name).toEqual(
+        refusal(`headers.${name} `),
+      );
+    }
+  });
+
+  test('refuses a header that is not a string, or has a bad name or a line break', () => {
+    for (const headers of [{ A: 1 }, { 'A B': 'x' }, { A: 'x\r\nB: y' }, 'x']) {
+      expect(issuesOf(withHooks([entry({ headers })])), JSON.stringify(headers)).toEqual(
+        refusal('headers'),
+      );
+    }
+  });
+
+  test('refuses an unknown placeholder, and one in the host, path or a header', () => {
+    expect(issuesOf(withHooks([entry({ body: { a: '{{nope}}' } })]))).toEqual(refusal('body '));
+    expect(issuesOf(withHooks([entry({ url: 'https://h.test/p?a={{nope}}' })]))).toEqual(
+      refusal('url '),
+    );
+    expect(issuesOf(withHooks([entry({ url: 'https://h.test/{{artifact.id}}' })]))).toEqual(
+      refusal('url '),
+    );
+    expect(issuesOf(withHooks([entry({ url: 'https://{{user.id}}.h.test/' })]))).toEqual(
+      refusal('url '),
+    );
+    expect(issuesOf(withHooks([entry({ headers: { X: '{{user.id}}' } })]))).toEqual(
+      refusal('headers.X '),
+    );
+  });
+
+  test('personal mode needs non-empty owners that are emails', () => {
+    expect(issuesOf(withHooks([entry({ owners: undefined })]))).toEqual(refusal('owners '));
+    expect(issuesOf(withHooks([entry({ owners: [] })]))).toEqual(refusal('owners '));
+    expect(issuesOf(withHooks([entry({ owners: ['nobody'] })]))).toEqual(refusal('owners '));
+    expect(issuesOf(withHooks([entry({ owners: 'a@x.test' })]))).toEqual(refusal('owners '));
+  });
+
+  test('team mode refuses owners', () => {
+    expect(issuesOf(withHooks([entry()], {}))).toEqual(refusal('owners '));
+    expect(issuesOf(withHooks([entry({ owners: [] })], { PINWALL_VISIBILITY: 'team' }))).toEqual(
+      refusal('owners '),
+    );
+  });
+
+  test('owners are lowercased and deduplicated', () => {
+    const c = loadConfig(withHooks([entry({ owners: ['A@x.test', 'a@X.test', 'b@x.test'] })]));
+    expect(c.webhooks[0]?.owners).toEqual(['a@x.test', 'b@x.test']);
+  });
+
+  test('reports every webhook that is wrong, each by name', () => {
+    expect(
+      issuesOf(withHooks([entry({ name: 'one', method: 'X' }), entry({ name: 'two', url: 'x' })])),
+    ).toEqual([
+      expect.stringMatching(/^PINWALL_WEBHOOKS: webhook "one": method /),
+      expect.stringMatching(/^PINWALL_WEBHOOKS: webhook "two": url /),
+    ]);
+  });
+});

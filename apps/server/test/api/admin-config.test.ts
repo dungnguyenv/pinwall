@@ -82,6 +82,7 @@ describe('describeConfig', () => {
       'PINWALL_S3_ACCESS_KEY_ID',
       'PINWALL_S3_SECRET_ACCESS_KEY',
       'PINWALL_OIDC_CLIENT_SECRET',
+      'PINWALL_WEBHOOKS',
     ]);
     expect(d.entries.every((e) => !e.secret || e.value === null)).toBe(true);
   });
@@ -187,6 +188,8 @@ describe('describeConfig', () => {
       'spaces PINWALL_ABUSE_CONTACT',
       'spaces PINWALL_TERMS_URL',
       'spaces PINWALL_PRIVACY_URL',
+      'actions PINWALL_WEBHOOKS',
+      'actions PINWALL_WEBHOOKS_ALLOW_HTTP',
       'limits PINWALL_MAX_UPLOAD_BYTES',
       'limits PINWALL_MAX_INLINE_BYTES',
       'limits PINWALL_MAX_FILE_BYTES',
@@ -398,4 +401,79 @@ test('the web app explains every setting, and only the settings listed', () => {
     .filter((key) => key.startsWith('web.config.help.'))
     .map((key) => key.slice('web.config.help.'.length));
   expect(helped.sort()).toEqual(CONFIG_SETTINGS.map((setting) => setting.env).sort());
+});
+
+describe('webhooks in the description', () => {
+  const c = loadConfig({
+    PINWALL_VISIBILITY: 'personal',
+    PINWALL_WEBHOOKS: JSON.stringify({
+      webhooks: [
+        {
+          name: 'multica',
+          title: 'Multica autopilot',
+          owners: ['Lead@Example.com'],
+          method: 'PUT',
+          url: 'https://multica.example:8443/api/autopilot/webhooks/PATH-SECRET?token=QUERY-SECRET',
+          headers: { Authorization: 'Bearer HEADER-SECRET' },
+          body: { who: '{{user.email}}', note: 'BODY-SECRET' },
+        },
+      ],
+    }),
+  });
+
+  test('PINWALL_WEBHOOKS is a secret entry in the actions section', () => {
+    expect(entry(describeConfig(c), 'PINWALL_WEBHOOKS')).toEqual({
+      section: 'actions',
+      env: 'PINWALL_WEBHOOKS',
+      value: null,
+      secret: true,
+      set: true,
+    });
+    expect(entry(describeConfig(loadConfig({})), 'PINWALL_WEBHOOKS')).toMatchObject({
+      secret: true,
+      set: false,
+    });
+    expect(entry(describeConfig(c), 'PINWALL_WEBHOOKS_ALLOW_HTTP')).toMatchObject({
+      section: 'actions',
+      value: 'false',
+    });
+  });
+
+  test('lists each webhook by name, title, method, host and owners', () => {
+    expect(describeConfig(c).webhooks).toEqual([
+      {
+        name: 'multica',
+        title: 'Multica autopilot',
+        method: 'PUT',
+        host: 'multica.example:8443',
+        owners: ['lead@example.com'],
+      },
+    ]);
+    expect(describeConfig(loadConfig({})).webhooks).toEqual([]);
+  });
+
+  test('shows neither the URL path or query, nor a header or body value', () => {
+    const json = JSON.stringify(describeConfig(c));
+    for (const secret of [
+      'PATH-SECRET',
+      'QUERY-SECRET',
+      'HEADER-SECRET',
+      'BODY-SECRET',
+      '/api/autopilot',
+    ]) {
+      expect(json).not.toContain(secret);
+    }
+  });
+
+  test('the http: warning names the webhook, never its URL', () => {
+    const warned = loadConfig({
+      PINWALL_WEBHOOKS_ALLOW_HTTP: 'true',
+      PINWALL_WEBHOOKS: JSON.stringify({
+        webhooks: [{ name: 'plain', url: 'http://hook.internal/PATH-SECRET?t=QUERY-SECRET' }],
+      }),
+    });
+    const json = JSON.stringify(describeConfig(warned).warnings);
+    expect(json).toContain('plain');
+    expect(json).not.toContain('SECRET');
+  });
 });

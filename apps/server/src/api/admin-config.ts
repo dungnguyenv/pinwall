@@ -163,6 +163,10 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
   setting('spaces', 'PINWALL_TERMS_URL', (c) => c.termsUrl),
   setting('spaces', 'PINWALL_PRIVACY_URL', (c) => c.privacyUrl),
 
+  // The URL, headers and body may hold tokens, so the value is never read back, only whether it is set.
+  secret('actions', 'PINWALL_WEBHOOKS', (c) => c.webhooks.length > 0),
+  setting('actions', 'PINWALL_WEBHOOKS_ALLOW_HTTP', (c) => String(c.webhooksAllowHttp)),
+
   setting('limits', 'PINWALL_MAX_UPLOAD_BYTES', (c) => String(c.limits.maxUploadBytes)),
   setting('limits', 'PINWALL_MAX_INLINE_BYTES', (c) => String(c.limits.maxInlineBytes)),
   setting('limits', 'PINWALL_MAX_FILE_BYTES', (c) => String(c.limits.maxFileBytes)),
@@ -208,6 +212,13 @@ export function describeConfig(config: Config): AdminConfig {
     isolation: config.isolation.mode,
     content_origin: contentOrigin(config),
     entries,
+    webhooks: config.webhooks.map((w) => ({
+      name: w.name,
+      title: w.title,
+      method: w.method,
+      host: new URL(w.url).host,
+      owners: w.owners,
+    })),
     warnings: redactedWarnings(config),
   };
 }

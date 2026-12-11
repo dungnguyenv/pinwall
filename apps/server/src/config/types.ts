@@ -1,6 +1,23 @@
 /** Whether every member sees every project (`team`), or each person has a space of their own. */
 export type Visibility = 'team' | 'personal';
 
+/** One admin-defined webhook, as `PINWALL_WEBHOOKS` gives it after validation. */
+export interface WebhookConfig {
+  /** What artifacts store. Unique. */
+  name: string;
+  /** Shown to editors; `name` when none was given. */
+  title: string;
+  method: 'POST' | 'PUT' | 'PATCH' | 'GET';
+  /** Secret: may carry a token in its path or query. Never shown or logged. */
+  url: string;
+  /** Secret: static headers, no placeholders. Never shown or logged. */
+  headers: Record<string, string>;
+  /** Any JSON value; `{{placeholders}}` only inside its string values. */
+  body?: unknown;
+  /** Lowercased; empty in team mode. */
+  owners: string[];
+}
+
 export interface Config {
   /** Origin only, no trailing slash, e.g. "https://pinwall.example". */
   publicOrigin: string;
@@ -75,6 +92,10 @@ export interface Config {
   termsUrl: string | null;
   /** `PINWALL_PRIVACY_URL`: an http(s) URL of the privacy notice, linked from the sign-in page. */
   privacyUrl: string | null;
+  /** `PINWALL_WEBHOOKS`: the webhooks an artifact's action may run; `[]` when unset. */
+  webhooks: WebhookConfig[];
+  /** `PINWALL_WEBHOOKS_ALLOW_HTTP`: an `http:` webhook URL was explicitly allowed. */
+  webhooksAllowHttp: boolean;
   limits: {
     maxUploadBytes: number;
     maxInlineBytes: number;

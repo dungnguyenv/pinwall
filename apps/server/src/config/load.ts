@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { parseDuration, parseList, parseSize } from './parse.ts';
 import { decodeSecretKey } from './secret-key.ts';
 import { type Config, ConfigError } from './types.ts';
+import { parseWebhooks } from './webhooks.ts';
 
 export { type Config, ConfigError } from './types.ts';
 
@@ -517,6 +518,23 @@ export function loadConfig(
   const termsUrl = r.read('PINWALL_TERMS_URL', custom(parsePolicyUrl)) ?? null;
   const privacyUrl = r.read('PINWALL_PRIVACY_URL', custom(parsePolicyUrl)) ?? null;
 
+  // Webhook actions
+  const webhooksAllowHttp = r.read('PINWALL_WEBHOOKS_ALLOW_HTTP', stringBoolean) ?? false;
+  let webhooks: Config['webhooks'] = [];
+  const webhooksRaw = r.secret('PINWALL_WEBHOOKS');
+  if (webhooksRaw !== undefined) {
+    const parsed = parseWebhooks(webhooksRaw, { visibility, allowHttp: webhooksAllowHttp });
+    for (const problem of parsed.problems) r.fail('PINWALL_WEBHOOKS', problem);
+    webhooks = parsed.webhooks;
+  }
+  const plainHttp = webhooks.filter((w) => new URL(w.url).protocol === 'http:');
+  if (webhooksAllowHttp && plainHttp.length > 0) {
+    warnings.push(
+      `PINWALL_WEBHOOKS_ALLOW_HTTP is set and ${plainHttp.map((w) => `"${w.name}"`).join(', ')} in PINWALL_WEBHOOKS use http: ` +
+        'their requests, with any token in the URL or headers, travel unencrypted.',
+    );
+  }
+
   // Limits and lifetimes
   const limits = {
     maxUploadBytes: r.read('PINWALL_MAX_UPLOAD_BYTES', positiveSize) ?? 95_000_000,
@@ -567,6 +585,8 @@ export function loadConfig(
     abuseContact,
     termsUrl,
     privacyUrl,
+    webhooks,
+    webhooksAllowHttp,
     limits,
     quota,
     ttl,

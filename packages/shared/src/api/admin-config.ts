@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WebhookName } from './webhooks.ts';
 
 /** The groups the admin configuration view shows, in display order. */
 export const ConfigSection = z.enum([
@@ -9,6 +10,7 @@ export const ConfigSection = z.enum([
   'sign_in',
   'access',
   'spaces',
+  'actions',
   'limits',
   'lifetimes',
 ]);
@@ -32,6 +34,16 @@ export const AdminConfig = z.object({
   /** The content origin in `content-domain` mode, e.g. `https://pinwall-content.example`. */
   content_origin: z.string().nullable(),
   entries: z.array(ConfigEntry),
+  /** The webhook actions the server may run: where each goes by host only, never its path, headers or body. */
+  webhooks: z.array(
+    z.object({
+      name: WebhookName,
+      title: z.string(),
+      method: z.enum(['POST', 'PUT', 'PATCH', 'GET']),
+      host: z.string(),
+      owners: z.array(z.string()),
+    }),
+  ),
   /** Non-fatal configuration problems the server also logs at start. */
   warnings: z.array(z.string()),
 });
