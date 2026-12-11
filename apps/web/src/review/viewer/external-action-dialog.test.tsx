@@ -12,6 +12,7 @@ import { ExternalActionDialog } from './external-action-dialog.tsx';
 
 const t = (key: string, o: Record<string, unknown> = {}) => i18n.t(key, o);
 const TIMEOUT = { timeout: 5000 };
+const UNAVAILABLE = (name: string) => t('web.externalAction.webhookUnavailable', { name });
 
 /** Serves the webhooks in scope and records what the artifact route is sent. */
 function setup(artifact: ArtifactSummary, webhooks: { name: string; title: string }[]) {
@@ -119,7 +120,7 @@ test('an unavailable webhook opens selected and named as unavailable', async () 
     { name: t('web.externalAction.webhook') },
     TIMEOUT,
   );
-  expect(select).toHaveTextContent(t('web.externalAction.webhookUnavailable', { name: 'gone' }));
+  await waitFor(() => expect(select).toHaveTextContent(UNAVAILABLE('gone')));
 
   // Switching to a link works, and saves a link.
   await user.click(kind('web.externalAction.kindLink'));
@@ -145,9 +146,82 @@ test('an unavailable webhook can be removed, even with no webhooks in scope', as
     { name: t('web.externalAction.webhook') },
     TIMEOUT,
   );
-  expect(select).toHaveTextContent(t('web.externalAction.webhookUnavailable', { name: 'gone' }));
+  await waitFor(() => expect(select).toHaveTextContent(UNAVAILABLE('gone')));
   await user.click(screen.getByRole('button', { name: t('web.externalAction.remove') }));
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(seen.patches).toEqual([{ external_action: null }]);
+});
+
+test('a stored webhook is shown by name, not as unavailable, while the list loads', async () => {
+  const artifact = fx.artifact({
+    external_action: { label: 'Ask', webhook: 'multica', available: true },
+  });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get(`${API}/webhooks`, async () => {
+      await gate;
+      return HttpResponse.json({ items: [{ name: 'multica', title: 'Request update' }] });
+    }),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ExternalActionDialog artifact={artifact} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  const select = await screen.findByRole('combobox', { name: t('web.externalAction.webhook') });
+  expect(select).toHaveTextContent('multica');
+  expect(select).not.toHaveTextContent(UNAVAILABLE('multica'));
+
+  release();
+  await waitFor(() => expect(select).toHaveTextContent('Request update'));
+  expect(select).not.toHaveTextContent(UNAVAILABLE('multica'));
+});
+
+test('a stored webhook is not called unavailable when the list cannot be read', async () => {
+  const artifact = fx.artifact({
+    external_action: { label: 'Ask', webhook: 'multica', available: true },
+  });
+  let reads = 0;
+  server.use(
+    http.get(`${API}/webhooks`, () => {
+      reads += 1;
+      return HttpResponse.json({ error: { code: 'internal', message: 'Boom.' } }, { status: 500 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ExternalActionDialog artifact={artifact} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  const select = await screen.findByRole('combobox', { name: t('web.externalAction.webhook') });
+  await waitFor(() => expect(reads).toBeGreaterThan(0));
+  // Give the failed read time to settle, then check the name is still plain.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(select).toHaveTextContent('multica');
+  expect(select).not.toHaveTextContent(UNAVAILABLE('multica'));
+  expect(kind('web.externalAction.kindWebhook')).toBeChecked();
+});
+
+test('a 404 from the webhook list leaves the link form of 1.8', async () => {
+  server.use(
+    http.get(`${API}/webhooks`, () =>
+      HttpResponse.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 }),
+    ),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ExternalActionDialog artifact={fx.artifact()} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('textbox', { name: t('web.externalAction.url') })).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(kindGroup()).not.toBeInTheDocument();
+  expect(webhookSelect()).not.toBeInTheDocument();
 });

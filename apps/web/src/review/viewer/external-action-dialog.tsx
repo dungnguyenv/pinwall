@@ -49,10 +49,18 @@ export function ExternalActionDialog({
   const canChoose = choices.length > 0 || webhook !== '';
   const options = [
     ...choices.map((choice) => ({ value: choice.name, label: choice.title })),
-    // A stored webhook that is gone or out of scope stays selected, named as unavailable.
+    // A stored webhook missing from the list stays selected. Only a list that was read can
+    // call it unavailable; while loading, or if reading failed, it shows by name.
     ...(webhook === '' || choices.some((choice) => choice.name === webhook)
       ? []
-      : [{ value: webhook, label: t('web.externalAction.webhookUnavailable', { name: webhook }) }]),
+      : [
+          {
+            value: webhook,
+            label: webhooks.isSuccess
+              ? t('web.externalAction.webhookUnavailable', { name: webhook })
+              : webhook,
+          },
+        ]),
   ];
   const save = useMutation({
     mutationFn: (action: ExternalAction | null) =>
