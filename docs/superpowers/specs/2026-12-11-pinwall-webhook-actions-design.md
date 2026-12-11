@@ -134,10 +134,12 @@ is in no webhook's scope.
   long as the webhook is still in scope. This includes people the project is shared with and, for
   a project its owner made visible to everyone (`0004_everyone`), everyone who signs in: the owner
   chose to show the artifact and its button. **(builder's call)**
-- **Out of scope later:** when the artifact moves to a project of another owner, or the owner's
-  email changes or is dropped from `owners`, the artifact keeps the webhook's name and the button
-  shows as unavailable, exactly like a removed webhook (§8.2). Moving the artifact does not clear
-  the action, so moving it back restores the button.
+- **Out of scope later:** artifacts cannot move between owners' projects in `personal` mode, but an
+  admin can transfer a project to another owner, and an owner's email can change or be dropped from
+  `owners`. The artifact then keeps the webhook's name and the button shows as unavailable, exactly
+  like a removed webhook (§8.2); it works again once the scope is restored.
+- A project owned by an account without a verified email (a local password account) is in no
+  webhook's scope.
 
 The admin page lists each webhook's `owners` next to its name (§7.4); emails are not secret to the
 admin.
@@ -284,8 +286,8 @@ Share pages (`review/share`) do not use the top bar and show no action, as today
 - Config: valid file, `_FILE`, every refusal in §5.1, unknown placeholder, http without the opt-in,
   `owners` missing in `personal` mode, `owners` given in `team` mode.
 - Scope (`personal` mode): listing, attaching and pressing for the owner, for someone the project is
-  shared with, for an everyone project, and refused for a stranger; unverified owner email; artifact
-  moved to another owner's project and back; owner removed from `owners`.
+  shared with, for an everyone project, and refused for a stranger; unverified owner email; project
+  transferred to another owner and back; owner removed from `owners`.
 - Placeholders: query encoding, JSON escaping of hostile values, numbers kept as strings, nothing
   substituted in headers or in scheme, host or path.
 - Route: each check and answer in §7.1, against a local HTTP receiver that records what it got
