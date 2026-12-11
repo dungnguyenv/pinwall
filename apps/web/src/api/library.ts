@@ -27,6 +27,7 @@ import {
   type UpdateArtifactRequest,
   type UpdateFolderRequest,
   type UpdateProjectRequest,
+  WebhookList,
 } from './dto.ts';
 import { type ArtifactFilter, qk, type TagFilter } from './keys.ts';
 
@@ -114,6 +115,11 @@ export function listTags(f: TagFilter): Promise<TagList> {
     query: { project_id: f.projectId, folder_id: f.folderId },
     schema: TagList,
   });
+}
+
+/** The webhooks an editor may attach to the artifacts of a project, by name and title. */
+export function listWebhooks(projectId: string): Promise<WebhookList> {
+  return api('/webhooks', { query: { project_id: projectId }, schema: WebhookList });
 }
 
 /** Every folder of a project, by name, with how many artifacts each holds. */

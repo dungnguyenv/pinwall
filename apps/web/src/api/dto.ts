@@ -110,5 +110,6 @@ export {
   VersionDiff,
   VersionList,
   VersionSummary,
+  WebhookList,
 } from '@pinwall/shared';
 export { Anchor, MAX_ANCHORS } from '@pinwall/shared/protocol';
