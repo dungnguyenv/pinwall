@@ -1103,7 +1103,7 @@
   "artifact.untitled": "Untitled",
   "artifact.badTags": "Use at most 20 tags of 1 to 40 characters each.",
   "artifact.webhookUnavailable": "This webhook is not configured, or not available for this project.",
-  "webhook.notAWebhook": "This artifact's action is a link, not a webhook.",
+  "webhook.notAWebhook": "This artifact has no webhook action.",
   "webhook.refused": "The webhook refused the request (HTTP {{status}}).",
   "webhook.unreachable": "The webhook could not be reached.",
   "webhook.timeout": "The webhook did not answer in time.",

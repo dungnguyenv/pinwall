@@ -113,7 +113,7 @@ describe('sendWebhook', () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
-  test('a receiver that streams forever ends at the timeout', async () => {
+  test('a receiver that streams forever is cut after 64 KiB, long before the timeout', async () => {
     let timer: NodeJS.Timeout | undefined;
     handler = (_req, res) => {
       res.writeHead(200);
@@ -122,12 +122,13 @@ describe('sendWebhook', () => {
     };
     const started = Date.now();
     const result = await sendWebhook({ method: 'POST', url: `${base}/`, headers: {} }, KEY, {
-      timeoutMs: 300,
+      timeoutMs: 5_000,
     });
     clearInterval(timer);
-    // Stops reading after 64 KiB, so the receiver's answer is what counts, not the timeout.
-    expect(['sent', 'timeout']).toContain(result.outcome);
-    expect(Date.now() - started).toBeLessThan(1500);
+    // Reading stops and the body is cancelled after 64 KiB: the receiver's status counts, and
+    // the timeout is nowhere near.
+    expect(result).toEqual({ outcome: 'sent', status: 200 });
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   test('a body that trickles in slowly is cut at the timeout', async () => {

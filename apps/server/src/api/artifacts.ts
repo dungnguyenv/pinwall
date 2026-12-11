@@ -3,7 +3,6 @@ import {
   ArtifactList,
   ArtifactSummary,
   ErrorBody,
-  ExternalAction,
   type ExternalActionView,
   isWebhookAction,
   UpdateArtifactRequest,
@@ -25,6 +24,7 @@ import {
 } from '../domain/artifacts.ts';
 import { countOpenThreads } from '../domain/comments.ts';
 import { deleteArtifact } from '../domain/deletion.ts';
+import { parseExternalAction } from '../domain/external-action.ts';
 import { getFolderNames } from '../domain/folders.ts';
 import { countActiveShareLinks } from '../domain/shares.ts';
 import { can, type ProjectRole, rolesIn, type Scope, scopeOf, seesAll } from '../domain/spaces.ts';
@@ -267,16 +267,6 @@ async function webhookNamesByProject(
     }),
   );
   return names;
-}
-
-/** The stored `external_action`, or undefined when there is none or it cannot be read. */
-export function parseExternalAction(value: string | null): ExternalAction | undefined {
-  if (value === null) return undefined;
-  try {
-    return ExternalAction.safeParse(JSON.parse(value)).data;
-  } catch {
-    return undefined;
-  }
 }
 
 /** The stored action as the summary shows it; a webhook is `available` when `usable` has it. */

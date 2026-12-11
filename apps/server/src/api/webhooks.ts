@@ -11,15 +11,16 @@ import { z } from 'zod';
 import type { AppEnv } from '../app.ts';
 import { authOf, requireAuth } from '../auth/guards.ts';
 import { getArtifact } from '../domain/artifacts.ts';
+import { parseExternalAction } from '../domain/external-action.ts';
 import { DEFAULT_PROJECT_ID, ensureDefaultProject, getProject } from '../domain/projects.ts';
 import { scopeOf, seesAll } from '../domain/spaces.ts';
+import { findVersionOf } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
 import { badGateway, conflict, gatewayTimeout, notFound, rateLimited } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { findWebhookInScope, webhooksInScope } from '../webhooks/scope.ts';
 import { sendWebhook } from '../webhooks/send.ts';
 import { renderRequest } from '../webhooks/template.ts';
-import { parseExternalAction } from './artifacts.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam } from './pagination.ts';
 
@@ -133,12 +134,7 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
     if (webhook === undefined) {
       throw conflict(t('artifact.webhookUnavailable'), { reason: 'webhook_missing' });
     }
-    const version = await db
-      .selectFrom('versions')
-      .select(['id', 'number'])
-      .where('id', '=', version_id)
-      .where('artifact_id', '=', artifact.id)
-      .executeTakeFirst();
+    const version = await findVersionOf(db, artifact, version_id);
     if (version === undefined) {
       throw notFound(t('version.notInArtifact'), { field: 'version_id' });
     }

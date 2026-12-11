@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { RunArtifactActionResult } from '@pinwall/shared';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { apiInit, createUserToken } from '../helpers/auth.ts';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects } from '../helpers/db.ts';
 import { publishFiles } from '../helpers/publish.ts';
@@ -141,7 +142,22 @@ describe.each(dialects)('POST /artifacts/{id}/action on %s', (dialect) => {
     expect(JSON.parse(seen[1]?.body ?? '')).toMatchObject({ requested_by: VIEWER_EMAIL });
   });
 
-  test('a stranger gets 404; share-link access cannot run it', async () => {
+  test("a person's API token can run it, as that person", async () => {
+    const { owner, artifact, versionId } = await setUp();
+    const bearer = await createUserToken(ctx, owner.user.id);
+    const res = await ctx.request(
+      `/api/v1/artifacts/${artifact.id}/action`,
+      apiInit(ctx, { bearer, body: { version_id: versionId, idempotency_key: KEY } }),
+    );
+    expect(res.status).toBe(200);
+    expect(RunArtifactActionResult.parse(await res.json())).toEqual({
+      result: 'sent',
+      status: 200,
+    });
+    expect(JSON.parse(seen[0]?.body ?? '')).toMatchObject({ requested_by: OWNER_EMAIL });
+  });
+
+  test('a stranger gets 404; a request with no sign-in (as a share link reader has) gets 401', async () => {
     const { artifact, versionId } = await setUp();
     const stranger = await userWithEmail(ctx, 'stranger@example.test');
     const body = { version_id: versionId, idempotency_key: KEY };
