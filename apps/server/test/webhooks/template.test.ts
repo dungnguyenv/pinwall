@@ -51,6 +51,15 @@ describe('renderRequest', () => {
     expect(u.searchParams.get('a')).toBe('/../@evil.test?x=1&y=2 %00');
   });
 
+  test('a lone surrogate in a value does not throw', () => {
+    const r = renderRequest(
+      hook({ url: 'https://h.test/p?a={{artifact.name}}', body: { n: '{{artifact.name}}' } }),
+      values({ 'artifact.name': 'x\uD800y' }),
+    );
+    expect(r.url).toBe('https://h.test/p?a=x%EF%BF%BDy');
+    expect(JSON.parse(r.body as string).n).toBe('x\uFFFDy');
+  });
+
   test('keeps hostile values inside JSON strings', () => {
     const r = renderRequest(
       hook({
@@ -152,6 +161,21 @@ describe('templateProblems', () => {
     ]);
     expect(templateProblems({ ...ok, body: { a: ['x {{nope}}'] } })).toEqual([
       expect.stringMatching(/^body .*\{\{nope\}\}/),
+    ]);
+  });
+
+  test('never repeats text between braces that is not a placeholder name', () => {
+    const secret = 'Bearer-sk_live_4242';
+    const problems = [
+      ...templateProblems({ ...ok, url: `https://h.test/p?a={{${secret}}}` }),
+      ...templateProblems({ ...ok, body: { a: `x {{${secret}}}` } }),
+    ];
+    expect(problems).toHaveLength(2);
+    expect(problems.join()).not.toContain(secret);
+    expect(problems.join()).not.toContain('4242');
+    expect(problems).toEqual([
+      expect.stringMatching(/^url .*unknown placeholder/),
+      expect.stringMatching(/^body .*unknown placeholder/),
     ]);
   });
 

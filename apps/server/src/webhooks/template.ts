@@ -21,9 +21,8 @@ const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const isPlaceholder = (name: string): name is Placeholder =>
   (PLACEHOLDERS as readonly string[]).includes(name);
 
-/** The longest text of an unknown placeholder an error message repeats. */
-const SHOWN = 40;
-const shown = (text: string) => (text.length > SHOWN ? `${text.slice(0, SHOWN)}...` : text);
+/** Only a name that could be a placeholder is repeated in a message: other text may be a secret. */
+const NAME_SHAPE = /^[a-z_.]{1,40}$/;
 
 /** Where a webhook URL's query string starts and ends, so only that part is a template. */
 function splitUrl(url: string): { head: string; query: string | null; tail: string } {
@@ -43,7 +42,9 @@ function namesIn(text: string): string[] {
 function unknownIn(text: string): string[] {
   return namesIn(text)
     .filter((name) => !isPlaceholder(name))
-    .map((name) => `{{${shown(name)}}}`);
+    .map((name) =>
+      NAME_SHAPE.test(name) ? `the unknown placeholder {{${name}}}` : 'an unknown placeholder',
+    );
 }
 
 /**
@@ -74,7 +75,7 @@ export function templateProblems(w: Pick<WebhookConfig, 'url' | 'headers' | 'bod
       );
     }
     for (const unknown of unknownIn(value)) {
-      problems.push(`url uses the unknown placeholder ${unknown}`);
+      problems.push(`url uses ${unknown}`);
     }
   }
 
@@ -91,7 +92,7 @@ export function templateProblems(w: Pick<WebhookConfig, 'url' | 'headers' | 'bod
   const walk = (node: unknown): void => {
     if (typeof node === 'string') {
       for (const unknown of unknownIn(node)) {
-        problems.push(`body uses the unknown placeholder ${unknown}`);
+        problems.push(`body uses ${unknown}`);
       }
     } else if (Array.isArray(node)) {
       node.forEach(walk);
@@ -109,10 +110,15 @@ export function templateProblems(w: Pick<WebhookConfig, 'url' | 'headers' | 'bod
   return [...new Set(problems)];
 }
 
+/** ES2024 `toWellFormed` (Node 24), which the project's ES2023 lib does not declare yet. */
+const wellFormed = (value: string): string =>
+  (value as string & { toWellFormed(): string }).toWellFormed();
+
 /** `text` with each known placeholder replaced by `fill(value)`; one pass, so a value is never re-read. */
 function fill(text: string, v: PlaceholderValues, encode: (value: string) => string): string {
+  // A lone surrogate (a name cut mid-emoji) would make encodeURIComponent throw.
   return text.replace(PLACEHOLDER, (whole, name: string) =>
-    isPlaceholder(name) ? encode(v[name]) : whole,
+    isPlaceholder(name) ? encode(wellFormed(v[name])) : whole,
   );
 }
 
