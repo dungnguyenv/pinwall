@@ -26,6 +26,7 @@ import { registerShareRoutes } from './shares.ts';
 import { registerTagRoutes } from './tags.ts';
 import { registerTokenRoutes } from './tokens.ts';
 import { registerVersionRoutes } from './versions.ts';
+import { registerWebhookRoutes } from './webhooks.ts';
 
 /**
  * A bare API router: a body or parameter that fails its schema becomes a `bad_request` listing
@@ -87,6 +88,7 @@ export function buildApiRouter(opts: { uploadIdleTimeoutMs?: number } = {}): Ope
   registerFolderRoutes(api);
   registerArtifactRoutes(api);
   registerTagRoutes(api);
+  registerWebhookRoutes(api);
   registerVersionRoutes(api);
   registerContentRoutes(api);
   registerDiffRoutes(api);
