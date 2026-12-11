@@ -1,8 +1,9 @@
 import {
   EXTERNAL_ACTION_LABEL_MAX,
   EXTERNAL_ACTION_URL_MAX,
-  ExternalAction,
   ExternalActionUrl,
+  ExternalLinkAction,
+  isWebhookAction,
 } from '@pinwall/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -23,10 +24,13 @@ export function ExternalActionDialog({
   const { t } = useTranslation();
   const client = useQueryClient();
   const [label, setLabel] = useState(artifact.external_action?.label ?? '');
-  const [url, setUrl] = useState(artifact.external_action?.url ?? '');
+  const existing = artifact.external_action;
+  const [url, setUrl] = useState(
+    existing === undefined || isWebhookAction(existing) ? '' : existing.url,
+  );
   const [attempted, setAttempted] = useState(false);
   const save = useMutation({
-    mutationFn: (action: ExternalAction | null) =>
+    mutationFn: (action: ExternalLinkAction | null) =>
       updateArtifact(artifact.id, { external_action: action }),
     onSuccess: (updated) => {
       client.setQueryData(qk.artifact(updated.id), updated);
@@ -34,12 +38,12 @@ export function ExternalActionDialog({
       onClose();
     },
   });
-  const labelError = attempted && !ExternalAction.shape.label.safeParse(label).success;
+  const labelError = attempted && !ExternalLinkAction.shape.label.safeParse(label).success;
   const urlError = attempted && !ExternalActionUrl.safeParse(url).success;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
-    const parsed = ExternalAction.safeParse({ label, url });
+    const parsed = ExternalLinkAction.safeParse({ label, url });
     if (parsed.success && !save.isPending) save.mutate(parsed.data);
   };
 

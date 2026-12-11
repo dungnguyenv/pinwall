@@ -4,6 +4,8 @@ import {
   ArtifactSummary,
   ErrorBody,
   ExternalAction,
+  type ExternalActionView,
+  isWebhookAction,
   UpdateArtifactRequest,
 } from '@pinwall/shared';
 import type { MiddlewareHandler } from 'hono';
@@ -237,10 +239,13 @@ export async function toArtifactSummary(
   });
 }
 
-function readExternalAction(value: string | null): ExternalAction | undefined {
+function readExternalAction(value: string | null): ExternalActionView | undefined {
   if (value === null) return undefined;
   try {
-    return ExternalAction.safeParse(JSON.parse(value)).data;
+    const action = ExternalAction.safeParse(JSON.parse(value)).data;
+    if (action === undefined) return undefined;
+    // Whether the caller may run a webhook is worked out later; until then none is offered.
+    return isWebhookAction(action) ? { ...action, available: false } : action;
   } catch {
     return undefined;
   }

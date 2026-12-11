@@ -1,3 +1,4 @@
+import { isWebhookAction } from '@pinwall/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { ChevronRight, ExternalLink, GitCompareArrows, Share } from 'lucide-react';
 import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
@@ -163,7 +164,7 @@ export function TopBar(p: TopBarProps) {
           onEdit={() => setEditingTags(true)}
         />
         <div className="min-w-2 flex-1" />
-        {!p.phone && action !== undefined ? (
+        {!p.phone && action !== undefined && !isWebhookAction(action) ? (
           <Button
             asChild
             variant="secondary"
@@ -225,7 +226,7 @@ export function TopBar(p: TopBarProps) {
           extra={
             p.phone ? (
               <>
-                {action === undefined ? null : (
+                {action === undefined || isWebhookAction(action) ? null : (
                   <MenuItem asChild icon={<ExternalLink />}>
                     <a href={action.url} target="_blank" rel="noopener noreferrer">
                       {action.label}

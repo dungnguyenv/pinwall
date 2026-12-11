@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { page, Timestamp, wellFormed } from './common.ts';
 import { PublishWarning } from './publish.ts';
+import { WebhookName } from './webhooks.ts';
 
 /** One version as listed: what it holds, where it came from, and whether it is the current one. */
 export const VersionSummary = z.object({
@@ -56,12 +57,38 @@ export const ExternalActionUrl = wellFormed(z.string().trim().max(EXTERNAL_ACTIO
   },
 );
 
+const ExternalActionLabel = wellFormed(z.string().trim().min(1).max(EXTERNAL_ACTION_LABEL_MAX));
+
 /** A browser navigation chosen by someone who may edit the artifact. */
-export const ExternalAction = z.object({
-  label: wellFormed(z.string().trim().min(1).max(EXTERNAL_ACTION_LABEL_MAX)),
+export const ExternalLinkAction = z.strictObject({
+  label: ExternalActionLabel,
   url: ExternalActionUrl,
 });
+export type ExternalLinkAction = z.infer<typeof ExternalLinkAction>;
+
+/** A call to a webhook the admin configured, by name; the server never stores its URL here. */
+export const ExternalWebhookAction = z.strictObject({
+  label: ExternalActionLabel,
+  webhook: WebhookName,
+});
+export type ExternalWebhookAction = z.infer<typeof ExternalWebhookAction>;
+
+/** What PATCH accepts and the column stores: a link or a webhook, never both. */
+export const ExternalAction = z.union([ExternalLinkAction, ExternalWebhookAction]);
 export type ExternalAction = z.infer<typeof ExternalAction>;
+
+/** What an artifact lists: a webhook action also says whether the caller can run it now. */
+export const ExternalActionView = z.union([
+  ExternalLinkAction,
+  ExternalWebhookAction.extend({ available: z.boolean() }),
+]);
+export type ExternalActionView = z.infer<typeof ExternalActionView>;
+
+export function isWebhookAction<T extends { label: string }>(
+  action: T,
+): action is Extract<T, { webhook: string }> {
+  return 'webhook' in action;
+}
 
 /** An artifact with its current version. The links live on the app origin and never change. */
 export const ArtifactSummary = z.object({
@@ -89,7 +116,7 @@ export const ArtifactSummary = z.object({
   }),
   /** The folder of the project the artifact is in; `null` at the top of the project. */
   folder: z.object({ id: z.string(), name: z.string() }).nullable(),
-  external_action: ExternalAction.optional(),
+  external_action: ExternalActionView.optional(),
   /**
    * Whether the caller may rename, retag, move or delete the artifact. Sent only in `personal`
    * mode.
