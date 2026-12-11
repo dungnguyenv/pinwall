@@ -51,8 +51,8 @@ existingSecret: ""
 #     PINWALL_SECRET_KEY: secret-key
 #     PINWALL_DATABASE_URL: database-url
 # The secret variables are PINWALL_SECRET_KEY, PINWALL_DATABASE_URL, PINWALL_S3_ACCESS_KEY_ID,
-# PINWALL_S3_SECRET_ACCESS_KEY and PINWALL_OIDC_CLIENT_SECRET. Pinwall with SQLite needs none of
-# them: it generates its own key into the data volume.
+# PINWALL_S3_SECRET_ACCESS_KEY, PINWALL_OIDC_CLIENT_SECRET and PINWALL_WEBHOOKS. Pinwall with
+# SQLite needs none of them: it generates its own key into the data volume.
 secretFiles: {}
 
 persistence:

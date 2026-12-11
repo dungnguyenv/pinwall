@@ -3,8 +3,8 @@
 How to run Pinwall with Docker, choose how artifacts are isolated, put it behind a proxy or a
 Cloudflare Tunnel, install it on Kubernetes and watch it. Every setting is listed in
 [configuration.md](configuration.md); sign-in is in [sign-in.md](sign-in.md), backups are in
-[backup.md](backup.md), and running Pinwall for people you do not know is in
-[open-instance.md](open-instance.md).
+[backup.md](backup.md), webhook buttons on artifacts are in [webhooks.md](webhooks.md), and running
+Pinwall for people you do not know is in [open-instance.md](open-instance.md).
 
 - [Docker](#docker)
 - [Install the web app](#install-the-web-app)
@@ -60,7 +60,8 @@ An https origin turns on secure cookies and HSTS. Passkeys belong to the host na
 so a passkey made for one address does not work from another.
 
 Every setting is an environment variable, listed with its default in
-[configuration.md](configuration.md). The folder [deploy/compose/](../deploy/compose/) has
+[configuration.md](configuration.md). To let an artifact's button send a request to a service you
+run, set `PINWALL_WEBHOOKS`, as [webhooks.md](webhooks.md) describes. The folder [deploy/compose/](../deploy/compose/) has
 two Compose files: one host with SQLite in a volume, and PostgreSQL with S3 storage.
 
 ## Install the web app

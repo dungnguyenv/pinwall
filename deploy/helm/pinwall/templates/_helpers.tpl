@@ -56,7 +56,7 @@ The variables that hold a secret, as the server's configuration catalog marks th
 the pod only as files. `pnpm chart:check` keeps this list equal to the catalog.
 */}}
 {{- define "pinwall.secretNames" -}}
-PINWALL_SECRET_KEY PINWALL_DATABASE_URL PINWALL_S3_ACCESS_KEY_ID PINWALL_S3_SECRET_ACCESS_KEY PINWALL_OIDC_CLIENT_SECRET
+PINWALL_SECRET_KEY PINWALL_DATABASE_URL PINWALL_S3_ACCESS_KEY_ID PINWALL_S3_SECRET_ACCESS_KEY PINWALL_OIDC_CLIENT_SECRET PINWALL_WEBHOOKS
 {{- end -}}
 
 {{/*
