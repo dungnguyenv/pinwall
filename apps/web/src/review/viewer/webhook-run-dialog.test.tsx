@@ -1,8 +1,9 @@
+import { RunArtifactActionRequest } from '@pinwall/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, HttpResponse, http } from 'msw';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { createQueryClient } from '../../api/query-client.ts';
 import i18n from '../../i18n.ts';
 import { fx } from '../../test/fixtures.ts';
@@ -10,6 +11,10 @@ import { versionOf } from '../../test/review.ts';
 import { API, apiError, server } from '../../test/server.ts';
 import { Toaster } from '../../ui/index.ts';
 import { WebhookRunDialog } from './webhook-run-dialog.tsx';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const t = (key: string, o: Record<string, unknown> = {}) => i18n.t(key, o);
 const TIMEOUT = { timeout: 5000 };
@@ -159,3 +164,25 @@ test.each([
     expect(screen.getByRole('button', { name: t('web.common.cancel') })).toBeEnabled();
   },
 );
+
+test('without crypto.randomUUID (plain http) it still sends one valid key across retries', async () => {
+  // A non-secure context has getRandomValues but no randomUUID.
+  vi.stubGlobal('crypto', {
+    getRandomValues: crypto.getRandomValues.bind(crypto),
+    randomUUID: undefined,
+  });
+  const { user, bodies } = setup(
+    () =>
+      apiError(502, 'bad_gateway', 'The webhook could not be reached.', { outcome: 'unreachable' }),
+    sent,
+  );
+
+  await user.click(await screen.findByRole('button', { name: t('web.webhookRun.send') }));
+  await user.click(await screen.findByRole('button', { name: t('web.webhookRun.retry') }, TIMEOUT));
+  await waitFor(() => expect(bodies).toHaveLength(2), TIMEOUT);
+
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  expect(bodies[0]?.idempotency_key).toMatch(uuid);
+  expect(RunArtifactActionRequest.safeParse(bodies[0]).success).toBe(true);
+  expect(bodies[1]?.idempotency_key).toBe(bodies[0]?.idempotency_key);
+});
