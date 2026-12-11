@@ -270,6 +270,14 @@ export const CONFIG_VARS: readonly ConfigVar[] = [
       'The client secret for a confidential client. Leave it unset when the provider registered Pinwall as a public client.',
   },
   {
+    name: 'PINWALL_OIDC_TOKEN_AUTH_METHOD',
+    section: 'sign_in',
+    secret: false,
+    default: 'client_secret_basic',
+    description:
+      'How Pinwall sends the client secret to the token endpoint: `client_secret_basic` (an Authorization header) or `client_secret_post` (in the request body). Google needs `client_secret_post`: it does not decode the form-encoded header that the standard asks for.',
+  },
+  {
     name: 'PINWALL_OIDC_SCOPES',
     section: 'sign_in',
     secret: false,

@@ -265,6 +265,25 @@ test('rotated refresh tokens cannot be reused', async () => {
   );
 });
 
+test('client_secret_post sends the secret in the body, for IdPs such as Google', async () => {
+  const postIdp = await startTestIdp({ tokenAuthMethod: 'client_secret_post' });
+  const post = await createTestContext({
+    env: postIdp.env({ PINWALL_OIDC_TOKEN_AUTH_METHOD: 'client_secret_post' }),
+  });
+  const basic = await createTestContext({ env: postIdp.env() });
+  try {
+    const sub = newSub();
+    postIdp.addAccount({ sub });
+    expect((await tokensFor(post, postIdp, sub)).claims()?.sub).toBe(sub);
+    expect(classifyOidcError(await rejectionOf(tokensFor(basic, postIdp, sub)))).toBe('failed');
+    expect(postIdp.tokenSecretIn).toEqual(['body', 'header']);
+  } finally {
+    await basic.close();
+    await post.close();
+    await postIdp.close();
+  }
+});
+
 test('errors are classified for sign-in and re-check', async () => {
   const config = await oidcRuntime(ctx.deps).configuration();
   const refresh = async () => {
