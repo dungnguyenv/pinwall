@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { RunArtifactActionResult } from '@pinwall/shared';
+import { ArtifactSummary, RunArtifactActionResult } from '@pinwall/shared';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { createProject } from '../../src/domain/projects.ts';
 import { apiInit, createUserToken } from '../helpers/auth.ts';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects } from '../helpers/db.ts';
@@ -70,6 +71,7 @@ describe.each(dialects)('POST /artifacts/{id}/action on %s', (dialect) => {
       log: (line) => logs.push(line),
       env: {
         PINWALL_VISIBILITY: 'personal',
+        PINWALL_EVERYONE_PROJECTS: 'true',
         PINWALL_WEBHOOKS_ALLOW_HTTP: 'true',
         ...webhookEnv([hook]),
       },
@@ -140,6 +142,51 @@ describe.each(dialects)('POST /artifacts/{id}/action on %s', (dialect) => {
       note: SECRET_BODY,
     });
     expect(JSON.parse(seen[1]?.body ?? '')).toMatchObject({ requested_by: VIEWER_EMAIL });
+  });
+
+  test('in a project visible to everyone, a non-member sees the action and runs it, but cannot attach one', async () => {
+    const { owner } = await setUp();
+    // A default project cannot be visible to everyone: use a project of its own.
+    const project = await createProject(ctx.deps, owner.user, { name: 'Open' });
+    const { artifact } = await publishFiles(
+      ctx,
+      owner.user,
+      { 'index.html': '<p>x</p>' },
+      { kind: 'new_artifact', projectId: project.id, name: null, tags: [] },
+    );
+    await ctx.deps.db.db
+      .updateTable('artifacts')
+      .set({ external_action: JSON.stringify({ label: 'Ship', webhook: 'ship-it' }) })
+      .where('id', '=', artifact.id)
+      .execute();
+    const versionId = artifact.current_version_id as string;
+    const stranger = await userWithEmail(ctx, 'sam@example.test');
+    const path = `/artifacts/${artifact.id}`;
+    // Not yet visible to everyone: the stranger cannot reach the artifact at all.
+    expect((await restClient(ctx, stranger.cookie).get(path)).status).toBe(404);
+
+    const made = await restClient(ctx, owner.cookie).patch(`/projects/${project.id}`, {
+      visible_to_everyone: true,
+    });
+    expect(made.status).toBe(200);
+
+    const read = await restClient(ctx, stranger.cookie).get(path);
+    expect(read.status).toBe(200);
+    expect(ArtifactSummary.parse(read.body)).toMatchObject({
+      external_action: { label: 'Ship', webhook: 'ship-it', available: true },
+    });
+    const ran = await run(stranger.cookie, artifact.id, {
+      version_id: versionId,
+      idempotency_key: KEY,
+    });
+    expect(ran.status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(JSON.parse(seen[0]?.body ?? '')).toMatchObject({ requested_by: 'sam@example.test' });
+
+    const attach = await restClient(ctx, stranger.cookie).patch(path, {
+      external_action: { label: 'Mine', webhook: 'ship-it' },
+    });
+    expect(attach.status).toBe(403);
   });
 
   test("a person's API token can run it, as that person", async () => {

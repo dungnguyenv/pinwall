@@ -142,6 +142,24 @@ test('unreachable offers Try again', async () => {
   expect(screen.getByRole('button', { name: t('web.webhookRun.retry') })).toBeEnabled();
 });
 
+test.each([502, 503, 504])(
+  'a bare %i without an outcome offers Try again with the same key',
+  async (status) => {
+    const { user, bodies } = setup(
+      () => new HttpResponse('<html>Gateway error</html>', { status }),
+      sent,
+    );
+
+    await user.click(await screen.findByRole('button', { name: t('web.webhookRun.send') }));
+    await user.click(
+      await screen.findByRole('button', { name: t('web.webhookRun.retry') }, TIMEOUT),
+    );
+    await screen.findByText(t('web.webhookRun.sent', { label: 'Request update' }), {}, TIMEOUT);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]?.idempotency_key).toBe(bodies[0]?.idempotency_key);
+  },
+);
+
 test.each([
   [
     409,

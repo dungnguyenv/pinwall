@@ -84,6 +84,17 @@ export const ExternalActionView = z.union([
 ]);
 export type ExternalActionView = z.infer<typeof ExternalActionView>;
 
+/**
+ * What PATCH accepts: an action as read back from an artifact works too, so a webhook action may
+ * carry the read-only `available`, which is dropped and never stored. A link or a webhook, never both.
+ */
+export const ExternalActionInput = z.union([
+  ExternalLinkAction,
+  ExternalWebhookAction.extend({ available: z.boolean().optional() }).transform(
+    ({ available: _available, ...action }): ExternalWebhookAction => action,
+  ),
+]);
+
 export function isWebhookAction<T extends { label: string }>(
   action: T,
 ): action is Extract<T, { webhook: string }> {
@@ -138,7 +149,7 @@ export const UpdateArtifactRequest = z.object({
   project_id: z.string().optional(),
   tags: z.array(wellFormed(z.string())).max(20).optional(),
   folder_id: z.string().min(1).max(100).nullable().optional(),
-  external_action: ExternalAction.nullable().optional(),
+  external_action: ExternalActionInput.nullable().optional(),
 });
 export type UpdateArtifactRequest = z.infer<typeof UpdateArtifactRequest>;
 

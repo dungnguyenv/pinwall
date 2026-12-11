@@ -291,5 +291,42 @@ describe.each(dialects)('artifact webhook actions on %s', (dialect) => {
     // The new owner cannot keep it on their own project either.
     const again = await restClient(ctx, heir.cookie).patch(path, { external_action: action });
     expect(again.status).toBe(400);
+
+    // Handing it back makes the action available again.
+    await transferContent(ctx.deps, SYSTEM_SCOPE, heir.user, owner.user);
+    const back = await restClient(ctx, owner.cookie).get(path);
+    expect(ArtifactSummary.parse(back.body)).toMatchObject({
+      external_action: { ...action, available: true },
+    });
+  });
+
+  test('an action read from an artifact can be sent back; `available` is ignored, not stored', async () => {
+    ctx = await open([{ ...hook, owners: [OWNER_EMAIL] }]);
+    const owner = await userWithEmail(ctx, OWNER_EMAIL);
+    const { artifact } = await publishFiles(ctx, owner.user, { 'index.html': '<p>x</p>' });
+    const api = restClient(ctx, owner.cookie);
+    const path = `/artifacts/${artifact.id}`;
+    expect((await api.patch(path, { external_action: action })).status).toBe(200);
+
+    const read = ArtifactSummary.parse((await api.get(path)).body);
+    expect(read.external_action).toEqual({ ...action, available: true });
+    const echoed = await api.patch(path, {
+      external_action: read.external_action,
+      name: 'Renamed',
+    });
+    expect(echoed.status).toBe(200);
+    const row = await ctx.deps.db.db
+      .selectFrom('artifacts')
+      .select('external_action')
+      .where('id', '=', artifact.id)
+      .executeTakeFirstOrThrow();
+    expect(JSON.parse(row.external_action as string)).toEqual(action);
+    // A link or a webhook, never both, with or without `available`.
+    const both = await api.patch(path, {
+      external_action: { ...action, available: true, url: 'https://example.test/x' },
+    });
+    expect(both.status).toBe(400);
+    const wrongType = await api.patch(path, { external_action: { ...action, available: 'yes' } });
+    expect(wrongType.status).toBe(400);
   });
 });

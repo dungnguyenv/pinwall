@@ -14,9 +14,19 @@ function outcomeOf(error: unknown): 'refused' | 'timeout' | 'unreachable' | null
     : null;
 }
 
-/** A failure the same request may get past: the receiver or the connection, or Pinwall's own network. */
+/**
+ * A failure the same request may get past: the receiver or the connection, or Pinwall's own
+ * network. A bare 502, 503 or 504 (a proxy timing out, a pod restarting) says nothing about
+ * whether the request got through, so it is retried with the same key, never with a new one.
+ */
 function mayRetry(error: ApiError): boolean {
-  return outcomeOf(error) !== null || error.status === 0;
+  return (
+    outcomeOf(error) !== null ||
+    error.status === 0 ||
+    error.status === 502 ||
+    error.status === 503 ||
+    error.status === 504
+  );
 }
 
 /**
