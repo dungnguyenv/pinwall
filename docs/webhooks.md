@@ -42,7 +42,7 @@ settings.
       "title": "Request update",
       "method": "POST",
       "url": "https://agent.example/hooks/pinwall?source=pinwall&artifact={{artifact.id}}",
-      "headers": { "Authorization": "Bearer …" },
+      "headers": { "Authorization": "Bearer ..." },
       "body": {
         "artifact_name": "{{artifact.name}}",
         "review_url": "{{review_url}}"
@@ -59,7 +59,7 @@ settings.
 | `owners` | personal mode: yes. Team mode: refused | A list of email addresses. See [who can use a webhook](#who-can-use-a-webhook). |
 | `method` | no | `POST` (the default), `PUT`, `PATCH` or `GET`. |
 | `url` | yes | An absolute `https://` URL with no user name or password: put credentials in a header. `http://` only with `PINWALL_WEBHOOKS_ALLOW_HTTP=true`, for a service on a trusted network, and Pinwall warns at start while one is used. |
-| `headers` | no | An object of text values, sent as written. No placeholders. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and `Idempotency-Key` are set by Pinwall or the HTTP client and are refused. |
+| `headers` | no | An object of text values, sent as written. No placeholders. A name must be a valid HTTP header name (letters, digits and ``!#$%&'*+-.^_`|~``). A value must not contain a line break, and may hold only printable ASCII characters, spaces and tabs: a typographic character such as `…` or an accented letter is refused at start. A `User-Agent` you configure is replaced by `Pinwall/<version>`. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and `Idempotency-Key` are set by Pinwall or the HTTP client and are refused. |
 | `body` | no | Any JSON value, sent as `application/json` unless `headers` sets its own `Content-Type`. Not allowed with `GET`. |
 
 Pinwall refuses to start when the JSON does not parse or a webhook breaks a rule. The message names
@@ -105,7 +105,9 @@ In **personal** mode every webhook needs `owners`, so that none is open to the w
 mistake. A webhook may be used on an artifact when the owner of the artifact's project is in the
 webhook's `owners`. Emails match without regard to case, and only when the owner's email is
 verified, as with `PINWALL_ADMIN_EMAILS`. A project owned by a local account without a verified
-email, or by nobody, gets no webhook.
+email, or by nobody, gets no webhook. In particular, the built-in instance owner account, which is
+created at setup and has no verified email, never gets webhooks for its projects: sign in with an
+account whose verified email is listed in `owners` and use that account's projects.
 
 - Editors see only the webhooks that match their project in the picker, and can attach only those.
 - Anyone who may open the artifact in the review viewer may press its button while the webhook still
@@ -163,7 +165,7 @@ PINWALL_WEBHOOKS_FILE=/run/secrets/pinwall-webhooks
       "title": "Multica autopilot",
       "method": "POST",
       "url": "https://multica.example/api/autopilot/webhooks/7f3c…?source=pinwall",
-      "headers": { "Authorization": "Bearer …" },
+      "headers": { "Authorization": "Bearer ..." },
       "body": {
         "artifact_id": "{{artifact.id}}",
         "artifact_name": "{{artifact.name}}",

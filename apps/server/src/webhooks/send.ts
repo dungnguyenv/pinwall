@@ -40,12 +40,13 @@ export async function sendWebhook(
   o: { timeoutMs?: number } = {},
 ): Promise<SendResult> {
   const signal = AbortSignal.timeout(o.timeoutMs ?? WEBHOOK_TIMEOUT_MS);
-  const headers = new Headers(req.headers);
-  headers.set('idempotency-key', idempotencyKey);
-  headers.set('user-agent', `Pinwall/${PINWALL_VERSION}`);
-
   let status: number | undefined;
   try {
+    // Inside the try: `Headers` throws on a value fetch cannot send, which is `unreachable`, and
+    // the error is dropped because it may quote the value.
+    const headers = new Headers(req.headers);
+    headers.set('idempotency-key', idempotencyKey);
+    headers.set('user-agent', `Pinwall/${PINWALL_VERSION}`);
     const res = await fetch(req.url, {
       method: req.method,
       headers,

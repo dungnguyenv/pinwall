@@ -88,7 +88,7 @@ Its value is JSON:
       "owners": ["lead@example.com"],
       "method": "POST",
       "url": "https://multica.example/api/autopilot/webhooks/7f3c…?source=pinwall",
-      "headers": { "Authorization": "Bearer …" },
+      "headers": { "Authorization": "Bearer ..." },
       "body": {
         "artifact_id": "{{artifact.id}}",
         "artifact_name": "{{artifact.name}}",
@@ -108,7 +108,7 @@ Its value is JSON:
 | `owners` | `personal` mode: yes. `team` mode: refused | Non-empty list of email addresses. See §5.2. |
 | `method` | no | `POST` (default), `PUT`, `PATCH` or `GET`. |
 | `url` | yes | Absolute `https:` URL, no user or password part. `http:` only with `PINWALL_WEBHOOKS_ALLOW_HTTP=true`, warned about at start, like `PINWALL_OIDC_ALLOW_HTTP_ISSUER`. **(builder's call)** |
-| `headers` | no | Object of string values. Static: no placeholders (§5.3). `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and `Idempotency-Key` are refused. |
+| `headers` | no | Object of string values. Static: no placeholders (§5.3). A name is an HTTP token; a value is printable ASCII, space and tab only (no line break, nothing above U+007E), because `fetch` cannot send other characters. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding` and `Idempotency-Key` are refused. |
 | `body` | no | Any JSON value. Sent as `application/json` (a `Content-Type` in `headers` wins). Not allowed with `GET`. |
 
 Pinwall refuses to start when the JSON does not parse or a webhook breaks a rule, naming the webhook
@@ -218,9 +218,13 @@ project's owner or the editor who published the artifact.
   scope for the artifact (409 `webhook_missing` for both, so the answer does not reveal which);
   `version_id` is a version of this artifact (404); the rate limit (429, `Retry-After`).
 - Answer: `200 { result: 'sent', status: <receiver's HTTP status> }` when the receiver answered
-  2xx; `502 { result: 'refused', status }` for any other status; `504 { result: 'timeout' }`;
-  `502 { result: 'unreachable' }` when the connection failed. The receiver's body is never passed
-  on.
+  2xx. Failures are the usual `ErrorBody` with a `details.outcome`: `502 bad_gateway` with
+  `details.outcome: 'refused'` and `details.status` for any other status, or with
+  `details.outcome: 'unreachable'` when the connection failed (or the request could not be built);
+  `504 gateway_timeout` with `details.outcome: 'timeout'`. The receiver's body is never passed on.
+- The web app treats any of these as retryable with the same key, and also a bare 502, 503 or 504
+  without `details.outcome` (a proxy timing out, a pod restarting), since those say nothing about
+  whether the request got through. Other failures (404, 409, 429) are not retried.
 
 `PATCH /api/v1/artifacts/{id}` accepts the webhook shape in `external_action` and answers 400 when
 the name is not configured or, in `personal` mode, not in scope (one message for both). Its description, which agents read, says so.
@@ -265,7 +269,7 @@ Same place as today: in the top bar on wide screens, in the menu on phones.
   name*?" with Send and Cancel. The web app makes the idempotency key when the confirmation opens.
 - While sending, the Send button shows it is busy and the dialog cannot be closed by accident.
 - Sent: the dialog closes and a toast says it was sent.
-- Refused, timeout or unreachable: the dialog stays open with the reason in plain words and a
+- Refused, timeout, unreachable or a bare 502, 503 or 504: the dialog stays open with the reason in plain words and a
   **Try again** button that sends the same key.
 - Webhook missing or out of scope: the button is shown disabled, with a tooltip that this webhook is
   not available here. **(builder's call)**

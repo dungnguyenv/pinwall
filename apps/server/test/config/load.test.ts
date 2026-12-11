@@ -860,6 +860,21 @@ describe('webhooks', () => {
     }
   });
 
+  test('refuses a header value fetch cannot send, naming the header and never the value', () => {
+    const secret = 'Bearer s3cr3t\u2026';
+    for (const value of [secret, 'caf\u00e9', 'a\u0001b', 'a\u007fb', '\u{1F600}']) {
+      const issues = issuesOf(withHooks([entry({ headers: { Authorization: value } })]));
+      expect(issues, JSON.stringify(value)).toEqual(refusal('headers.Authorization '));
+      expect(JSON.stringify(issues)).not.toContain('s3cr3t');
+    }
+  });
+
+  test('accepts a header value of printable ASCII, spaces and tabs', () => {
+    const value = 'Bearer abc.DEF-123_~+/= "q"; a\tb';
+    const c = loadConfig(withHooks([entry({ headers: { Authorization: value } })]));
+    expect(c.webhooks[0]?.headers).toEqual({ Authorization: value });
+  });
+
   test('refuses an unknown placeholder, and one in the host, path or a header', () => {
     expect(issuesOf(withHooks([entry({ body: { a: '{{nope}}' } })]))).toEqual(refusal('body '));
     expect(issuesOf(withHooks([entry({ url: 'https://h.test/p?a={{nope}}' })]))).toEqual(

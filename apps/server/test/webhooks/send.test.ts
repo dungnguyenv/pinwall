@@ -47,6 +47,15 @@ afterEach(async () => {
 const KEY = '3f0c1f0e-7c1e-4b46-9a53-3a3f1f8f2a10';
 
 describe('sendWebhook', () => {
+  test('a header value fetch cannot send is unreachable, not a throw', async () => {
+    const result = await sendWebhook(
+      { method: 'POST', url: `${base}/hook`, headers: { authorization: 'Bearer abc\u2026' } },
+      KEY,
+    );
+    expect(result).toEqual({ outcome: 'unreachable' });
+    expect(seen).toEqual([]);
+  });
+
   test('sends method, headers, idempotency key and body', async () => {
     const result = await sendWebhook(
       {

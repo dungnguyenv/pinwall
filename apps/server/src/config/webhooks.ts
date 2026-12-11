@@ -13,6 +13,8 @@ const REFUSED_HEADERS = [
   'transfer-encoding',
   'idempotency-key',
 ];
+/** Visible ASCII, space and tab: what RFC 9110 field values are made of, without its obsolete `obs-text`. */
+const HEADER_VALUE = /^[\t\x20-\x7e]*$/;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 const required = (what: string) => (issue: { input?: unknown }) =>
@@ -98,6 +100,10 @@ function checkEntry(
       problems.push('headers has a name that is not a valid header name');
     } else if (/[\0\r\n]/.test(value)) {
       problems.push(`headers.${name} must not contain a line break`);
+    } else if (!HEADER_VALUE.test(value)) {
+      problems.push(
+        `headers.${name} may hold only printable ASCII characters, spaces and tabs: other characters, such as a typographic ellipsis, cannot be sent in a header`,
+      );
     }
   }
 
