@@ -83,6 +83,8 @@ export {
   ResolveRequest,
   RestoreRequest,
   RevokeResult,
+  RunArtifactActionRequest,
+  RunArtifactActionResult,
   SavedShareList,
   SetRoleRequest,
   SetupPasskeyOptionsRequest,
