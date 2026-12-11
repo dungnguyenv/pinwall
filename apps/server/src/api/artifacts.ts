@@ -30,6 +30,7 @@ import { countActiveShareLinks } from '../domain/shares.ts';
 import { can, type ProjectRole, rolesIn, type Scope, scopeOf, seesAll } from '../domain/spaces.ts';
 import { getVersionsById } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
+import { webhooksInScope } from '../webhooks/scope.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam, ListQuery } from './pagination.ts';
 import { toVersionSummary } from './versions.ts';
@@ -125,7 +126,7 @@ const patchRoute = createRoute({
   tags: ['artifacts'],
   summary: 'Update artifact details',
   description:
-    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. `external_action` sets the label and HTTP(S) destination of the review button; `null` removes it. These fields are editable by anyone signed in in team mode; in personal mode, by the project's owner or the editor who published the artifact.",
+    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. `external_action` sets the review button: a label with either an HTTP(S) `url` or the `webhook` name of a webhook this Pinwall is configured with, which in personal mode must also be one the project owner may use (400 otherwise); `null` removes it. These fields are editable by anyone signed in in team mode; in personal mode, by the project's owner or the editor who published the artifact.",
   middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   security,
   request: {
@@ -137,7 +138,9 @@ const patchRoute = createRoute({
       description: 'The artifact',
       content: { 'application/json': { schema: ArtifactSummary } },
     },
-    400: error('Invalid fields or tags'),
+    400: error(
+      'Invalid fields or tags, or an `external_action` webhook that is not configured or not available for the project (`bad_request`, `details.field` `external_action`)',
+    ),
     ...authErrors,
     403: error(
       'In personal mode, a role that may not change the artifact or publish into the project (`forbidden`, `details.reason` `role`), a project with another owner (`details.reason` `other_space`), or a cross-site request with the session cookie (`forbidden`)',
@@ -185,7 +188,7 @@ export async function toArtifactSummary(
   const { db } = deps.db;
   const ids = rows.map((row) => row.id);
   const personalViewer = !seesAll(scope) && scope.kind === 'viewer' ? scope.user.id : null;
-  const [tags, versions, openThreads, shareLinks, roles, folders] = await Promise.all([
+  const [tags, versions, openThreads, shareLinks, roles, folders, webhooks] = await Promise.all([
     getTagsByArtifact(db, ids),
     getVersionsById(
       db,
@@ -200,6 +203,7 @@ export async function toArtifactSummary(
       db,
       rows.flatMap((row) => row.folder_id ?? []),
     ),
+    webhookNamesByProject(deps, rows),
   ]);
   /** Personal mode only: whether the viewer may rename, retag or delete the artifact. */
   const manage = (row: ArtifactRow) => {
@@ -213,7 +217,7 @@ export async function toArtifactSummary(
   return rows.map((row) => {
     const current =
       row.current_version_id === null ? undefined : versions.get(row.current_version_id);
-    const externalAction = readExternalAction(row.external_action);
+    const externalAction = readExternalAction(row.external_action, webhooks.get(row.project_id));
     return {
       id: row.id,
       project_id: row.project_id,
@@ -239,16 +243,51 @@ export async function toArtifactSummary(
   });
 }
 
-function readExternalAction(value: string | null): ExternalActionView | undefined {
+/**
+ * The names of the webhooks usable now on each project that has a webhook action in `rows`, one
+ * lookup per project however many artifacts it holds. Projects without a webhook action are left
+ * out, and when no webhook is configured nothing is read.
+ */
+async function webhookNamesByProject(
+  deps: AppDeps,
+  rows: readonly ArtifactRow[],
+): Promise<Map<string, ReadonlySet<string>>> {
+  const names = new Map<string, ReadonlySet<string>>();
+  if (deps.config.webhooks.length === 0) return names;
+  const projects = new Set(
+    rows.flatMap((row) => {
+      const action = parseExternalAction(row.external_action);
+      return action !== undefined && isWebhookAction(action) ? row.project_id : [];
+    }),
+  );
+  await Promise.all(
+    [...projects].map(async (projectId) => {
+      const inScope = await webhooksInScope(deps, deps.db.db, projectId);
+      names.set(projectId, new Set(inScope.map((webhook) => webhook.name)));
+    }),
+  );
+  return names;
+}
+
+function parseExternalAction(value: string | null): ExternalAction | undefined {
   if (value === null) return undefined;
   try {
-    const action = ExternalAction.safeParse(JSON.parse(value)).data;
-    if (action === undefined) return undefined;
-    // Whether the caller may run a webhook is worked out later; until then none is offered.
-    return isWebhookAction(action) ? { ...action, available: false } : action;
+    return ExternalAction.safeParse(JSON.parse(value)).data;
   } catch {
     return undefined;
   }
+}
+
+/** The stored action as the summary shows it; a webhook is `available` when `usable` has it. */
+function readExternalAction(
+  value: string | null,
+  usable: ReadonlySet<string> | undefined,
+): ExternalActionView | undefined {
+  const action = parseExternalAction(value);
+  if (action === undefined) return undefined;
+  return isWebhookAction(action)
+    ? { ...action, available: usable?.has(action.webhook) ?? false }
+    : action;
 }
 
 async function summarize(deps: AppDeps, scope: Scope, row: ArtifactRow): Promise<ArtifactSummary> {

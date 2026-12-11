@@ -1102,6 +1102,7 @@
   "artifact.gone": "This artifact was deleted.",
   "artifact.untitled": "Untitled",
   "artifact.badTags": "Use at most 20 tags of 1 to 40 characters each.",
+  "artifact.webhookUnavailable": "This webhook is not configured, or not available for this project.",
   "artifact.noThumbnail": "This artifact has no thumbnail image.",
   "artifact.deleteForbidden": "Only an admin or the artifact's publisher can delete it.",
   "version.notFound": "This version does not exist.",

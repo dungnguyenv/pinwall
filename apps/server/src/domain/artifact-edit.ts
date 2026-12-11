@@ -1,9 +1,10 @@
-import type { ExternalAction } from '@pinwall/shared';
+import { type ExternalAction, isWebhookAction } from '@pinwall/shared';
 import type { Updateable } from 'kysely';
 import type { ArtifactRow, ArtifactsTable } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
-import { conflict, forbidden, notFound } from '../lib/errors.ts';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
+import { findWebhookInScope } from '../webhooks/scope.ts';
 import { getArtifact, getTags, lockArtifact, normalizeTags } from './artifacts.ts';
 import { reindexArtifact } from './search.ts';
 import { assertCan, holdRoleIn, type Scope, seesAll, whereVisible } from './spaces.ts';
@@ -26,6 +27,9 @@ import { assertCan, holdRoleIn, type Scope, seesAll, whereVisible } from './spac
  * the artifact out of its folder. A move to another project without `folderId` puts the artifact
  * at the top of the new project, so an artifact's folder is always one of its project's. On
  * Postgres the folder stays share-locked until the commit, so deleting it waits for the move.
+ *
+ * `externalAction` is a link, or a webhook that is configured and in scope for the artifact's
+ * project (400 with `details.field` `external_action`, one message for unknown and out of scope).
  */
 export async function updateArtifact(
   deps: AppDeps,
@@ -54,6 +58,19 @@ export async function updateArtifact(
 
     if (p.name !== undefined && p.name !== current.name) patch.name = p.name;
     if (p.externalAction !== undefined) {
+      // A webhook must be configured and usable on the artifact's project, which is where it
+      // stays on this edit in personal mode: only a move within one owner's projects is allowed.
+      if (p.externalAction !== null && isWebhookAction(p.externalAction)) {
+        const hook = await findWebhookInScope(
+          deps,
+          trx,
+          current.project_id,
+          p.externalAction.webhook,
+        );
+        if (hook === undefined) {
+          throw badRequest(t('artifact.webhookUnavailable'), { field: 'external_action' });
+        }
+      }
       const stored = p.externalAction === null ? null : JSON.stringify(p.externalAction);
       if (stored !== current.external_action) patch.external_action = stored;
     }
