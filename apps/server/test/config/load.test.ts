@@ -508,11 +508,18 @@ describe('proxy, secret key and access', () => {
   test('oidc token auth method is client_secret_basic or client_secret_post', () => {
     const oidc = { PINWALL_OIDC_ISSUER: 'https://idp', PINWALL_OIDC_CLIENT_ID: 'c' };
     expect(
-      loadConfig({ ...oidc, PINWALL_OIDC_TOKEN_AUTH_METHOD: 'client_secret_post' }).oidc
-        ?.tokenAuthMethod,
+      loadConfig({
+        ...oidc,
+        PINWALL_OIDC_CLIENT_SECRET: 's',
+        PINWALL_OIDC_TOKEN_AUTH_METHOD: 'client_secret_post',
+      }).oidc?.tokenAuthMethod,
     ).toBe('client_secret_post');
     expect(issuesOf({ ...oidc, PINWALL_OIDC_TOKEN_AUTH_METHOD: 'private_key_jwt' })).toEqual([
-      expect.stringMatching(/^PINWALL_OIDC_TOKEN_AUTH_METHOD: /),
+      expect.stringMatching(/^PINWALL_OIDC_TOKEN_AUTH_METHOD: must be /),
+    ]);
+    // A public client sends no secret: the method would do nothing.
+    expect(issuesOf({ ...oidc, PINWALL_OIDC_TOKEN_AUTH_METHOD: 'client_secret_post' })).toEqual([
+      expect.stringMatching(/^PINWALL_OIDC_TOKEN_AUTH_METHOD: applies only with /),
     ]);
   });
 

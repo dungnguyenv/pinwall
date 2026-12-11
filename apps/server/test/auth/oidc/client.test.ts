@@ -275,7 +275,7 @@ test('client_secret_post sends the secret in the body, for IdPs such as Google',
     const sub = newSub();
     postIdp.addAccount({ sub });
     expect((await tokensFor(post, postIdp, sub)).claims()?.sub).toBe(sub);
-    await tokensFor(basic, postIdp, sub);
+    expect(classifyOidcError(await rejectionOf(tokensFor(basic, postIdp, sub)))).toBe('failed');
     expect(postIdp.tokenSecretIn).toEqual(['body', 'header']);
   } finally {
     await basic.close();

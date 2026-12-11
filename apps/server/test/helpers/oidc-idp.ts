@@ -23,7 +23,10 @@ export interface TestIdpOptions {
   refreshTokens?: boolean;
   /** The `pinwall` client's secret, default `pinwall-test-secret`. */
   clientSecret?: string;
-  /** How the `pinwall` client authenticates at the token endpoint, default client_secret_basic. */
+  /**
+   * How the `pinwall` client authenticates at the token endpoint, default client_secret_basic.
+   * client_secret_post also refuses a Basic header with invalid_client, like Google.
+   */
   tokenAuthMethod?: 'client_secret_basic' | 'client_secret_post';
   /**
    * Default true: RP-Initiated Logout is on, so discovery lists an `end_session_endpoint`; false
@@ -367,7 +370,14 @@ export async function startTestIdp(opts: TestIdpOptions = {}): Promise<TestIdp> 
       return;
     }
     if (latencyMs > 0) await sleep(latencyMs);
-    if (tokenFailure !== null && failsTokenRequest(tokenForm)) {
+    if (
+      tokenForm !== undefined &&
+      opts.tokenAuthMethod === 'client_secret_post' &&
+      req.headers.authorization?.startsWith('Basic ')
+    ) {
+      // oidc-provider accepts either method from any client with a secret; Google does not.
+      sendJson(res, 401, { error: 'invalid_client' });
+    } else if (tokenFailure !== null && failsTokenRequest(tokenForm)) {
       sendJson(res, tokenFailure.status, { error: tokenFailure.error });
     } else if (pathname.startsWith('/interaction/')) {
       await finishInteraction(req, res);

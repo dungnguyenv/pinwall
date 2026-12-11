@@ -67,6 +67,16 @@ describe('describeConfig', () => {
       set: true,
     });
     expect(entry(d, 'PINWALL_OIDC_CLIENT_ID').value).toBe('pinwall');
+    expect(entry(d, 'PINWALL_OIDC_TOKEN_AUTH_METHOD').value).toBe('client_secret_basic');
+    // A public client sends no secret, so no method is in use.
+    const publicClient = describeConfig(
+      loadConfig({
+        PINWALL_DATA_DIR: '/tmp/pw',
+        PINWALL_OIDC_ISSUER: 'https://idp.example',
+        PINWALL_OIDC_CLIENT_ID: 'pinwall',
+      }),
+    );
+    expect(entry(publicClient, 'PINWALL_OIDC_TOKEN_AUTH_METHOD').value).toBeNull();
     expect(d.entries.filter((e) => e.secret).map((e) => e.env)).toEqual([
       'PINWALL_SECRET_KEY',
       'PINWALL_S3_ACCESS_KEY_ID',

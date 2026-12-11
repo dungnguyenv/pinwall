@@ -63,6 +63,7 @@ describe('the catalog and the admin configuration page', () => {
         PINWALL_S3_BUCKET: 'b',
         PINWALL_OIDC_ISSUER: 'https://idp.example',
         PINWALL_OIDC_CLIENT_ID: 'c',
+        PINWALL_OIDC_CLIENT_SECRET: 's',
       }),
     ),
   );
