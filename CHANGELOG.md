@@ -2,7 +2,7 @@
 
 Every release of Pinwall, newest first. See the [release version policy](CONTRIBUTING.md#release-versions).
 
-## Unreleased
+## 1.9.0
 
 ### Upgrading from 1.8
 
