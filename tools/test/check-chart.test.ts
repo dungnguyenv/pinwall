@@ -355,6 +355,7 @@ test('the secret names are the secret variables of the configuration catalog', (
     'PINWALL_S3_ACCESS_KEY_ID',
     'PINWALL_S3_SECRET_ACCESS_KEY',
     'PINWALL_SECRET_KEY',
+    'PINWALL_WEBHOOKS',
   ]);
 });
 

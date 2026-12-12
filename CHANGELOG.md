@@ -4,6 +4,19 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ## Unreleased
 
+### Upgrading from 1.8
+
+- The database schema is unchanged.
+
+### Added
+
+- **Webhook actions** ([#24](https://github.com/dungnguyenv/pinwall/issues/24)). An admin defines
+  webhooks in `PINWALL_WEBHOOKS` (or `PINWALL_WEBHOOKS_FILE`), and an artifact's external action can
+  send to one instead of opening a link. Pressing the button asks for confirmation, then the Pinwall
+  server sends the request, so a URL or token never reaches the browser. The request carries an
+  `Idempotency-Key`, and **Try again** reuses it. With `PINWALL_VISIBILITY=personal`, each webhook
+  lists the owners whose projects may use it. See [docs/webhooks.md](docs/webhooks.md).
+
 ### Fixed
 
 - **Sign-in with Google works.** Google answered `invalid_client` to the form-encoded client id

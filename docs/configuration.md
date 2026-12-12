@@ -104,6 +104,15 @@ Whether every member sees every project, or each person has a space of their own
 | `PINWALL_TERMS_URL` | none | An http(s) URL of your terms of use, linked from the sign-in page when set. |
 | `PINWALL_PRIVACY_URL` | none | An http(s) URL of your privacy notice, linked from the sign-in page when set. |
 
+## Webhook actions
+
+Webhooks an editor can attach to an artifact, so a button in the review viewer sends one HTTP request to a service you run, such as an agent that should pick the artifact up. Changing either variable takes a restart.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PINWALL_WEBHOOKS`<br>secret · also `PINWALL_WEBHOOKS_FILE` | none | JSON of the form {"webhooks": [{"name", "title", "owners", "method", "url", "headers", "body"}]}, at most 50 webhooks and 64 KiB. The URL and headers may hold a token, so the admin page shows only each webhook's host. Placeholders such as {{artifact.name}} go in query values and in JSON string values of the body. owners is required with personal visibility and refused with team. |
+| `PINWALL_WEBHOOKS_ALLOW_HTTP` | `false` | Allow a webhook URL that starts with http:// instead of https://. Only for a service reached over a trusted network: the request, and any token in it, is sent unencrypted. Pinwall warns at start while a webhook uses it. |
+
 ## Upload limits
 
 The `*_BYTES` limits accept the size syntax above. A publish that goes over any limit is refused.

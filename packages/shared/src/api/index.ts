@@ -19,3 +19,4 @@ export * from './setup.ts';
 export * from './shares.ts';
 export * from './tags.ts';
 export * from './tokens.ts';
+export * from './webhooks.ts';

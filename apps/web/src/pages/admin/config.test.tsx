@@ -214,3 +214,62 @@ test('members are told the configuration is for admins and nothing is fetched', 
   await delay(30);
   expect(fetched).toBe(0);
 });
+
+test('configuration lists the webhooks by name, title, method, host and owners', async () => {
+  serveAdminConfig(
+    fxAdminConfig({
+      entries: [
+        fxConfigEntry({ section: 'actions', env: 'PINWALL_WEBHOOKS', secret: true, set: true }),
+        fxConfigEntry({
+          section: 'actions',
+          env: 'PINWALL_WEBHOOKS_ALLOW_HTTP',
+          value: 'false',
+        }),
+      ],
+      webhooks: [
+        {
+          name: 'multica',
+          title: 'Multica autopilot',
+          method: 'POST',
+          host: 'multica.example',
+          owners: ['lead@example.com', 'ops@example.com'],
+        },
+        { name: 'ping', title: 'ping', method: 'GET', host: 'ping.example:8443', owners: [] },
+      ],
+    }),
+  );
+  renderRoute('/admin/config');
+
+  expect(await screen.findByRole('heading', { level: 2, name: 'Webhook actions' })).toBeVisible();
+  expect(within(await rowOf('PINWALL_WEBHOOKS')).getByText('Set (hidden)')).toBeInTheDocument();
+
+  const table = await screen.findByRole('table', { name: t('web.config.webhooks.title') });
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent),
+  ).toEqual(['Name', 'Title', 'Method', 'Host', 'Owners']);
+  const rows = within(table).getAllByRole('row').slice(1);
+  expect(
+    rows.map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ),
+  ).toEqual([
+    ['Multica autopilot', 'POST', 'multica.example', 'lead@example.com, ops@example.com'],
+    ['ping', 'GET', 'ping.example:8443', 'Everyone'],
+  ]);
+  expect(within(rows[0] as HTMLElement).getByRole('rowheader').textContent).toBe('multica');
+});
+
+test('configuration shows no webhook table when none is configured', async () => {
+  serveAdminConfig(
+    fxAdminConfig({
+      entries: [fxConfigEntry({ section: 'actions', env: 'PINWALL_WEBHOOKS', secret: true })],
+    }),
+  );
+  renderRoute('/admin/config');
+  expect(within(await rowOf('PINWALL_WEBHOOKS')).getByText('Not set')).toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});

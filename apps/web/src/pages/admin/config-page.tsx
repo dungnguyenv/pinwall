@@ -3,7 +3,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminConfig } from '../../api/admin.ts';
 import { errorMessage } from '../../api/client.ts';
-import { type ConfigEntry, ConfigSection } from '../../api/dto.ts';
+import { type AdminConfig, type ConfigEntry, ConfigSection } from '../../api/dto.ts';
 import { IsolationExplainer } from '../../app/isolation-explainer.tsx';
 import { SpacesExplainer } from '../../app/spaces-explainer.tsx';
 import { formatBytes } from '../../lib/format.ts';
@@ -41,7 +41,7 @@ export function ConfigPage() {
       <ErrorState message={errorMessage(config.error, t)} onRetry={() => void config.refetch()} />
     );
   }
-  const { isolation, content_origin, entries, warnings } = config.data;
+  const { isolation, content_origin, entries, warnings, webhooks } = config.data;
   const settingOf = (env: string) => entries.find((entry) => entry.env === env)?.value ?? null;
   const visibility = settingOf('PINWALL_VISIBILITY');
   const shareLinks = settingOf('PINWALL_SHARE_LINKS');
@@ -82,13 +82,26 @@ export function ConfigPage() {
       ) : null}
 
       {groupBySection(entries).map((group) => (
-        <ConfigGroup key={group.section} section={group.section} entries={group.entries} />
+        <ConfigGroup
+          key={group.section}
+          section={group.section}
+          entries={group.entries}
+          webhooks={group.section === 'actions' ? webhooks : []}
+        />
       ))}
     </div>
   );
 }
 
-function ConfigGroup({ section, entries }: { section: ConfigSection; entries: ConfigEntry[] }) {
+function ConfigGroup({
+  section,
+  entries,
+  webhooks,
+}: {
+  section: ConfigSection;
+  entries: ConfigEntry[];
+  webhooks: AdminConfig['webhooks'];
+}) {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -107,7 +120,50 @@ function ConfigGroup({ section, entries }: { section: ConfigSection; entries: Co
           <ConfigRow key={entry.env} entry={entry} />
         ))}
       </dl>
+      {webhooks.length > 0 ? <WebhookTable webhooks={webhooks} /> : null}
     </section>
+  );
+}
+
+const TH = 'whitespace-nowrap px-3 py-2.5 text-left font-medium text-fg-muted text-sm';
+const TD = 'px-3 py-3 align-top [overflow-wrap:anywhere]';
+
+/** The configured webhooks, by host only: the URL's path and query, and the headers, may hold tokens. */
+function WebhookTable({ webhooks }: { webhooks: AdminConfig['webhooks'] }) {
+  const { t } = useTranslation();
+  const heads = ['name', 'webhookTitle', 'method', 'host', 'owners'] as const;
+  return (
+    <div className="overflow-x-auto border-border border-t">
+      <table className="w-full min-w-[40rem] border-collapse text-base">
+        <caption className="sr-only">{t('web.config.webhooks.title')}</caption>
+        <thead className="border-border border-b bg-surface-muted/60">
+          <tr>
+            {heads.map((head) => (
+              <th key={head} scope="col" className={TH}>
+                {t(`web.config.webhooks.${head}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {webhooks.map((webhook) => (
+            <tr key={webhook.name}>
+              <th scope="row" className={`${TD} text-left font-medium font-mono text-fg text-sm`}>
+                {webhook.name}
+              </th>
+              <td className={`${TD} text-fg`}>{webhook.title}</td>
+              <td className={`${TD} font-mono text-fg text-sm`}>{webhook.method}</td>
+              <td className={`${TD} font-mono text-fg text-sm`}>{webhook.host}</td>
+              <td className={`${TD} text-fg`}>
+                {webhook.owners.length > 0
+                  ? webhook.owners.join(', ')
+                  : t('web.config.webhooks.everyone')}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

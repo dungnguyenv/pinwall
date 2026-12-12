@@ -36,9 +36,9 @@ kubectl logs deploy/pinwall | grep setup_url
 
 ## Secrets
 
-A secret never goes in `env`. The database URL, the secret key, the S3 keys and the OIDC client
-secret would sit in plain text in the pod spec, so the chart refuses to render them there. Put them
-in a Secret that you create in the namespace, and say which key holds which secret:
+A secret never goes in `env`. The database URL, the secret key, the S3 keys, the OIDC client
+secret and the webhooks would sit in plain text in the pod spec, so the chart refuses to render
+them there. Put them in a Secret that you create in the namespace, and say which key holds which secret:
 
 ```sh
 kubectl create secret generic pinwall-secrets \
@@ -56,8 +56,8 @@ secretFiles:
 The chart mounts each named key as a file under `/run/secrets/pinwall` and sets the `_FILE` form of
 the variable to its path. Only the keys you name are mounted. The secret variables are
 `PINWALL_SECRET_KEY`, `PINWALL_DATABASE_URL`, `PINWALL_S3_ACCESS_KEY_ID`,
-`PINWALL_S3_SECRET_ACCESS_KEY` and `PINWALL_OIDC_CLIENT_SECRET`. PostgreSQL needs the secret key
-and the database URL. SQLite needs none of them.
+`PINWALL_S3_SECRET_ACCESS_KEY`, `PINWALL_OIDC_CLIENT_SECRET` and `PINWALL_WEBHOOKS`. PostgreSQL
+needs the secret key and the database URL. SQLite needs none of them.
 
 Every other setting is a `PINWALL_*` variable that goes in `env`. They are listed in
 [docs/configuration.md](../../../docs/configuration.md).

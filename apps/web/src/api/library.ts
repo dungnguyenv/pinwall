@@ -21,12 +21,15 @@ import {
   FolderList,
   Project,
   ProjectList,
+  type RunArtifactActionRequest,
+  RunArtifactActionResult,
   TAG_MAX_CHARS,
   TagList,
   tagLength,
   type UpdateArtifactRequest,
   type UpdateFolderRequest,
   type UpdateProjectRequest,
+  WebhookList,
 } from './dto.ts';
 import { type ArtifactFilter, qk, type TagFilter } from './keys.ts';
 
@@ -113,6 +116,26 @@ export function listTags(f: TagFilter): Promise<TagList> {
   return api('/tags', {
     query: { project_id: f.projectId, folder_id: f.folderId },
     schema: TagList,
+  });
+}
+
+/** The webhooks an editor may attach to the artifacts of a project, by name and title. */
+export function listWebhooks(projectId: string): Promise<WebhookList> {
+  return api('/webhooks', { query: { project_id: projectId }, schema: WebhookList });
+}
+
+/**
+ * Sends the artifact's webhook action for the version in `body`. The same
+ * idempotency key on a retry never starts the workflow twice.
+ */
+export function runArtifactAction(
+  id: string,
+  body: RunArtifactActionRequest,
+): Promise<RunArtifactActionResult> {
+  return api(`/artifacts/${encodeURIComponent(id)}/action`, {
+    method: 'POST',
+    body,
+    schema: RunArtifactActionResult,
   });
 }
 

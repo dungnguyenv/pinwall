@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { delay, HttpResponse, http } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Me } from '../../api/dto.ts';
+import type { ArtifactSummary, Me } from '../../api/dto.ts';
 import i18n from '../../i18n.ts';
 import { fx } from '../../test/fixtures.ts';
 import { renderRoute, setViewport } from '../../test/render.tsx';
@@ -427,4 +427,93 @@ test('restoring over a newer version shows the server message and stays put', as
   expect(await screen.findByText(conflict, {}, TIMEOUT)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe('/a/art_1/v/1');
   expect(screen.queryByText(/was restored as/)).not.toBeInTheDocument();
+});
+
+/** Gives `art_1` an external action, as the artifact route now answers it. */
+function withAction(s: ReturnType<typeof serveReview>, action: ArtifactSummary['external_action']) {
+  s.artifact = { ...s.artifact, external_action: action };
+}
+
+test('the top bar shows a link action as a link', async () => {
+  const s = serveReview();
+  withAction(s, { label: 'Open board', url: 'https://example.com/board' });
+  renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  expect(await screen.findByRole('link', { name: 'Open board' }, TIMEOUT)).toHaveAttribute(
+    'href',
+    'https://example.com/board',
+  );
+  expect(screen.queryByRole('button', { name: 'Open board' })).not.toBeInTheDocument();
+});
+
+test('the top bar shows a webhook action as a button', async () => {
+  const s = serveReview();
+  withAction(s, { label: 'Request update', webhook: 'multica', available: true });
+  renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  expect(await screen.findByRole('button', { name: 'Request update' }, TIMEOUT)).toBeEnabled();
+  expect(screen.queryByRole('link', { name: 'Request update' })).not.toBeInTheDocument();
+});
+
+test('an unavailable webhook action is a button marked disabled, with a tooltip', async () => {
+  const s = serveReview();
+  withAction(s, { label: 'Request update', webhook: 'gone', available: false });
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  const button = await screen.findByRole('button', { name: 'Request update' }, TIMEOUT);
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  // Keyboard focus shows why, which a truly disabled button could not take.
+  act(() => button.focus());
+  expect(await screen.findByRole('tooltip', {}, TIMEOUT)).toHaveTextContent(
+    t('web.webhookRun.unavailable'),
+  );
+  await user.click(button);
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+test('pressing a webhook action confirms, then sends the shown version', async () => {
+  const s = serveReview();
+  withAction(s, { label: 'Request update', webhook: 'multica', available: true });
+  const bodies: unknown[] = [];
+  server.use(
+    http.post(`${API}/artifacts/art_1/action`, async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ result: 'sent', status: 200 });
+    }),
+  );
+  const { user } = renderRoute('/a/art_1/v/2', { me: reviewer });
+  await screen.findByTitle('Pricing, v2', {}, TIMEOUT);
+
+  await user.click(await screen.findByRole('button', { name: 'Request update' }, TIMEOUT));
+  const dialog = await screen.findByRole('alertdialog', { name: 'Send Request update?' }, TIMEOUT);
+  expect(within(dialog).getByText(/version 2 of Pricing/)).toBeInTheDocument();
+  expect(bodies).toEqual([]);
+
+  await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('Request update sent.', {}, TIMEOUT)).toBeInTheDocument();
+  expect(bodies).toEqual([{ version_id: 'ver_2', idempotency_key: expect.any(String) }]);
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(), TIMEOUT);
+});
+
+test('the phone menu offers the webhook action', async () => {
+  setViewport(360);
+  const s = serveReview();
+  withAction(s, { label: 'Request update', webhook: 'multica', available: true });
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  const menu = await openMenu(user);
+  expect(within(menu).getAllByRole('menuitem').map(labelOf).slice(0, 4)).toEqual([
+    'Open raw page',
+    'Copy review link',
+    'Copy raw link',
+    'Request update',
+  ]);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Request update' }));
+  expect(
+    await screen.findByRole('alertdialog', { name: 'Send Request update?' }, TIMEOUT),
+  ).toBeVisible();
 });

@@ -395,14 +395,23 @@ export async function versionOf(
   artifact: ArtifactRow,
   versionId: string,
 ): Promise<VersionRow> {
-  const version = await db
+  const version = await findVersionOf(db, artifact, versionId);
+  if (version === undefined) throw badRequest(t('version.notInArtifact'), { field: 'version_id' });
+  return version;
+}
+
+/** Version `versionId` of `artifact`, or undefined when the artifact has no such version. */
+export async function findVersionOf(
+  db: Db,
+  artifact: Pick<ArtifactRow, 'id'>,
+  versionId: string,
+): Promise<VersionRow | undefined> {
+  return db
     .selectFrom('versions')
     .selectAll()
     .where('id', '=', versionId)
     .where('artifact_id', '=', artifact.id)
     .executeTakeFirst();
-  if (version === undefined) throw badRequest(t('version.notInArtifact'), { field: 'version_id' });
-  return version;
 }
 
 /** The new artifact's name: the given one, else the title, else the entry's file name. */

@@ -38,6 +38,8 @@ const ERROR_CODES = Object.keys({
   invalid_credentials: true,
   access_denied: true,
   quota_exceeded: true,
+  bad_gateway: true,
+  gateway_timeout: true,
   internal: true,
 } satisfies Record<ErrorCode, true>);
 
