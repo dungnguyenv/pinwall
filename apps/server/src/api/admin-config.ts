@@ -87,6 +87,7 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
   setting('general', 'PINWALL_TRUST_PROXY', (c) =>
     typeof c.trustProxy === 'boolean' ? String(c.trustProxy) : c.trustProxy.join(', '),
   ),
+  setting('general', 'PINWALL_LIVE_STREAMS_PER_ADDRESS', (c) => String(c.liveStreamsPerAddress)),
   setting('general', 'PINWALL_METRICS_PORT', (c) => String(c.metrics.port)),
   setting('general', 'PINWALL_LOG_LEVEL', (c) => c.logLevel),
   setting('general', 'PINWALL_WEB_DIR', (c) => c.webDir),

@@ -701,7 +701,7 @@ describe.each(dialects)('live updates on %s', (dialect) => {
 
   test('a client address holds at most 20 streams at once, member and share streams together', async () => {
     await restart({ PINWALL_TRUST_PROXY: 'true' });
-    const { perAddress } = LIVE_STREAM_LIMITS;
+    const perAddress = ctx.deps.config.liveStreamsPerAddress;
     expect(perAddress).toBe(20);
     const a = '198.51.100.1';
     const { token } = await share();
@@ -713,6 +713,15 @@ describe.each(dialects)('live updates on %s', (dialect) => {
     await opened(sharePath(token), from('198.51.100.2'));
     await opened(memberPath(), from('198.51.100.2', await newSession(m.user)));
     expect(ctx.deps.liveStreams.size).toBe(perAddress + 2);
+  });
+
+  test('PINWALL_LIVE_STREAMS_PER_ADDRESS sets how many streams a client address holds', async () => {
+    await restart({ PINWALL_TRUST_PROXY: 'true', PINWALL_LIVE_STREAMS_PER_ADDRESS: '3' });
+    const a = '198.51.100.1';
+    const { token } = await share();
+    for (let i = 0; i < 3; i++) await opened(sharePath(token), from(a));
+    await refused(sharePath(token), from(a));
+    await opened(sharePath(token), from('198.51.100.2'));
   });
 
   test('a share link holds at most 50 streams at once', async () => {

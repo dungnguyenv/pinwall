@@ -19,10 +19,11 @@ export const SSE_HEARTBEAT_MS = 25_000;
  */
 export const SSE_MAX_BUFFERED_BYTES = 1_048_576;
 /**
- * How many live streams may be open at once from one client address, on one share link, and in
- * one browser session. One more answers 429 `live.tooManyStreams`.
+ * How many live streams may be open at once on one share link and in one browser session. One
+ * more answers 429 `live.tooManyStreams`. The cap per client address is
+ * `config.liveStreamsPerAddress`.
  */
-export const LIVE_STREAM_LIMITS = { perAddress: 20, perShareLink: 50, perSession: 10 } as const;
+export const LIVE_STREAM_LIMITS = { perShareLink: 50, perSession: 10 } as const;
 export const SSE_HEADERS: Record<string, string> = {
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-cache, no-transform',
@@ -61,8 +62,8 @@ export interface LiveStreamOptions {
   /** Asked as the stream opens and at every heartbeat; false or a throw closes the stream. */
   stillAllowed(): Promise<boolean>;
   /**
-   * Caps the stream counts under besides `perAddress` for its client address, which every
-   * stream counts under: `perShareLink` for its link, `perSession` for its session.
+   * Caps the stream counts under besides `config.liveStreamsPerAddress` for its client address,
+   * which every stream counts under: `perShareLink` for its link, `perSession` for its session.
    */
   quotas?: readonly StreamQuota[];
 }
@@ -80,7 +81,7 @@ function tooManyStreams(): AppError {
 
 /**
  * A `text/event-stream` response that follows `o.topic` on the event bus. A stream that would
- * go over `LIVE_STREAM_LIMITS.perAddress` for its client address, or over one of `o.quotas`,
+ * go over `config.liveStreamsPerAddress` for its client address, or over one of `o.quotas`,
  * is refused with 429 `live.tooManyStreams` instead; an open stream holds its places until it
  * ends. It opens with `retry: 5000`; each bus event that passes `LiveEvent` and `o.forward` goes
  * out as `event: <type>` and `data: <json>`. `o.stillAllowed` is asked once the stream follows
@@ -97,7 +98,7 @@ export function liveStream(c: Context<AppEnv>, o: LiveStreamOptions): Response {
   if (c.req.method === 'HEAD') return new Response(null, { headers: SSE_HEADERS });
   const { clock, config, events, liveStreams, logger } = c.var.deps;
   const quotas: StreamQuota[] = [
-    { key: `address:${clientIp(c, config.trustProxy)}`, limit: LIVE_STREAM_LIMITS.perAddress },
+    { key: `address:${clientIp(c, config.trustProxy)}`, limit: config.liveStreamsPerAddress },
     ...(o.quotas ?? []),
   ];
   // The places are taken in `start`, which the stream's constructor runs before anything else

@@ -389,6 +389,7 @@ export function loadConfig(
     );
   }
   const trustProxy = r.read('PINWALL_TRUST_PROXY', custom(parseTrustProxy)) ?? false;
+  const liveStreamsPerAddress = r.read('PINWALL_LIVE_STREAMS_PER_ADDRESS', wholeNumber(1)) ?? 20;
 
   // Single sign-on
   let oidc: Config['oidc'] = null;
@@ -577,6 +578,7 @@ export function loadConfig(
     isolation,
     secretKey,
     trustProxy,
+    liveStreamsPerAddress,
     oidc,
     access,
     visibility,
