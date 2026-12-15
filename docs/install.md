@@ -123,12 +123,17 @@ PINWALL_TRUST_PROXY=true
 `PINWALL_PUBLIC_ORIGIN` is the address people use. `PINWALL_TRUST_PROXY=true` makes Pinwall believe
 `X-Forwarded-For` from exactly one proxy in front of it, so that what Pinwall limits per address
 sees each visitor instead of the proxy: the rate limits, such as those on the owner's sign-in and
-on share-link passwords, and the 20 live-update streams one address may hold open. With two proxies
-in a row, such as a Cloudflare Tunnel and an ingress controller, list their addresses or ranges
-instead, as in `PINWALL_TRUST_PROXY=10.0.0.0/8`. Without it Pinwall ignores forwarded headers, so
-everyone behind the proxy has the proxy's address: the rate limits count all visitors together, and
-20 open review tabs across the whole team fill the stream limit. Pinwall never takes a host name
-from forwarded headers in either case.
+on share-link passwords, and the live-update streams one address may hold open
+(`PINWALL_LIVE_STREAMS_PER_ADDRESS`, 20 by default). With two proxies in a row, such as a Cloudflare
+Tunnel and an ingress controller, list their addresses or ranges instead, as in
+`PINWALL_TRUST_PROXY=10.0.0.0/8`. Without it Pinwall ignores forwarded headers, so everyone behind
+the proxy has the proxy's address: the rate limits count all visitors together, and 20 open review
+tabs across the whole team fill the stream limit. Pinwall never takes a host name from forwarded
+headers in either case.
+
+When a VPN or corporate proxy rewrites the source address itself, the visitors' own addresses never
+reach Pinwall, and trusting the proxy cannot tell them apart. Raise
+`PINWALL_LIVE_STREAMS_PER_ADDRESS` instead, so that everyone's pages keep their live updates.
 
 Let the proxy pass the `Authorization` header through as the client sent it, and add none of its
 own. Pinwall reads that header as a bearer token whenever it is there, so a login that the proxy

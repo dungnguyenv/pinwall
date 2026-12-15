@@ -467,6 +467,7 @@
   "web.config.help.PINWALL_DATA_DIR": "The folder that holds the SQLite database, locally stored files and the generated secret key.",
   "web.config.help.PINWALL_SECRET_KEY": "The key that Pinwall's encryption and signing keys come from; it always shows as set, because Pinwall generates it into the data folder when you do not give one.",
   "web.config.help.PINWALL_TRUST_PROXY": "Which reverse proxies Pinwall believes when they say who is visiting: false trusts none, true trusts one proxy in front, and a list names trusted proxy networks.",
+  "web.config.help.PINWALL_LIVE_STREAMS_PER_ADDRESS": "How many live-update streams one visitor address may hold open at once; raise it when many people share one address.",
   "web.config.help.PINWALL_METRICS_PORT": "The port of the separate listener that serves /metrics; 0 turns it off.",
   "web.config.help.PINWALL_LOG_LEVEL": "How much the server writes to its log, from fatal (least) to trace (most).",
   "web.config.help.PINWALL_WEB_DIR": "The folder the web app is served from; not set means the copy bundled with Pinwall.",

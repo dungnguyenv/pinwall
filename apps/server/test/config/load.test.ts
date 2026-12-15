@@ -23,6 +23,7 @@ test('defaults', () => {
   expect(c.access.recheckIntervalMs).toBe(12 * 3600_000);
   expect(c.oidc).toBeNull();
   expect(c.trustProxy).toBe(false);
+  expect(c.liveStreamsPerAddress).toBe(20);
 });
 
 test('every remaining default matches the roadmap table', () => {
@@ -304,6 +305,15 @@ describe('durations and limits', () => {
       'PINWALL_MAX_FILES',
       'PINWALL_SESSION_TTL',
     ]);
+  });
+
+  test('live streams per address: a whole number of at least 1', () => {
+    expect(loadConfig({ PINWALL_LIVE_STREAMS_PER_ADDRESS: '200' }).liveStreamsPerAddress).toBe(200);
+    for (const bad of ['0', '-5', 'many', '2.5']) {
+      expect(issuesOf({ PINWALL_LIVE_STREAMS_PER_ADDRESS: bad }), bad).toEqual([
+        expect.stringMatching(/^PINWALL_LIVE_STREAMS_PER_ADDRESS: /),
+      ]);
+    }
   });
 
   test('ports: the listener and metrics must differ, and metrics may be disabled', () => {

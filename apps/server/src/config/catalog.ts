@@ -110,7 +110,15 @@ export const CONFIG_VARS: readonly ConfigVar[] = [
     secret: false,
     default: 'false',
     description:
-      "Which reverse proxies to believe about the visitor address. `false` trusts none and ignores `X-Forwarded-For`. `true` trusts exactly one proxy. A comma-separated list of IP addresses or CIDR ranges trusts those proxies, for two or more in a row. Without a match, every visitor has the proxy's address and shares its limits per address: rate limits, and 20 open live-update streams.",
+      "Which reverse proxies to believe about the visitor address. `false` trusts none and ignores `X-Forwarded-For`. `true` trusts exactly one proxy. A comma-separated list of IP addresses or CIDR ranges trusts those proxies, for two or more in a row. Without a match, every visitor has the proxy's address and shares its limits per address: rate limits, and `PINWALL_LIVE_STREAMS_PER_ADDRESS`.",
+  },
+  {
+    name: 'PINWALL_LIVE_STREAMS_PER_ADDRESS',
+    section: 'general',
+    secret: false,
+    default: '20',
+    description:
+      'How many live-update streams one visitor address may hold open at once. One more is refused with 429 and its page goes on without live updates. Raise it when many people reach Pinwall from one address that `PINWALL_TRUST_PROXY` cannot tell apart, such as a VPN or a corporate proxy that rewrites their addresses, or an office network.',
   },
   {
     name: 'PINWALL_METRICS_PORT',

@@ -49,6 +49,8 @@ export interface Config {
    */
   secretKey: Buffer | null;
   trustProxy: false | true | string[];
+  /** `PINWALL_LIVE_STREAMS_PER_ADDRESS`: how many live streams one client address may hold open. */
+  liveStreamsPerAddress: number;
   oidc: null | {
     issuer: string;
     clientId: string;

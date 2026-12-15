@@ -152,6 +152,7 @@ describe('describeConfig', () => {
       'general PINWALL_DATA_DIR',
       'general PINWALL_SECRET_KEY',
       'general PINWALL_TRUST_PROXY',
+      'general PINWALL_LIVE_STREAMS_PER_ADDRESS',
       'general PINWALL_METRICS_PORT',
       'general PINWALL_LOG_LEVEL',
       'general PINWALL_WEB_DIR',

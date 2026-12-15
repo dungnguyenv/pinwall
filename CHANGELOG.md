@@ -2,6 +2,14 @@
 
 Every release of Pinwall, newest first. See the [release version policy](CONTRIBUTING.md#release-versions).
 
+## Unreleased
+
+### Added
+
+- **`PINWALL_LIVE_STREAMS_PER_ADDRESS`** sets how many live-update streams one visitor address may
+  hold open, 20 by default as before. Raise it when many people reach Pinwall from one address,
+  such as through a VPN or a corporate proxy, so that their pages keep their live updates.
+
 ## 1.9.0
 
 ### Upgrading from 1.8
