@@ -114,7 +114,8 @@ services:
       # Every link, cookie flag and redirect is built from this origin (scheme and host, no path).
       PINWALL_PUBLIC_ORIGIN: ${PINWALL_PUBLIC_ORIGIN:-https://pinwall.example.com}
       # Set it to true behind the reverse proxy, so that the limits per visitor address (rate
-      # limits, and 20 open live-update streams) see each visitor instead of the proxy.
+      # limits, and PINWALL_LIVE_STREAMS_PER_ADDRESS open live-update streams, 20 by default)
+      # see each visitor instead of the proxy.
       PINWALL_TRUST_PROXY: ${PINWALL_TRUST_PROXY:-false}
       # The secrets are read from files, so they never show up in `docker inspect`.
       PINWALL_DATABASE_URL_FILE: /run/secrets/database-url

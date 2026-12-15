@@ -118,7 +118,7 @@ export const CONFIG_VARS: readonly ConfigVar[] = [
     secret: false,
     default: '20',
     description:
-      'How many live-update streams one visitor address may hold open at once. One more is refused with 429 and its page goes on without live updates. Raise it when many people reach Pinwall from one address that PINWALL_TRUST_PROXY cannot tell apart, such as a VPN or a corporate proxy that rewrites their addresses, or an office network.',
+      'How many live-update streams one visitor address may hold open at once. One more is refused with 429 and its page goes on without live updates. Raise it when many people reach Pinwall from one address that `PINWALL_TRUST_PROXY` cannot tell apart, such as a VPN or a corporate proxy that rewrites their addresses, or an office network.',
   },
   {
     name: 'PINWALL_METRICS_PORT',
