@@ -10,6 +10,12 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   hold open, 20 by default as before. Raise it when many people reach Pinwall from one address,
   such as through a VPN or a corporate proxy, so that their pages keep their live updates.
 
+### Changed
+
+- **The return-to-review hint hides after 3 seconds**
+  ([#31](https://github.com/dungnguyenv/pinwall/issues/31)), so it no longer keeps covering the
+  corner of the artifact. It shows again each time focus enters the artifact.
+
 ## 1.9.0
 
 ### Upgrading from 1.8

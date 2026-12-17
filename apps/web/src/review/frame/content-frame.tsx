@@ -10,6 +10,31 @@ import type { FrameBridge, PickedAnchor, ViewerPin } from './use-frame-bridge.ts
 
 export { PointOverlay } from './point-overlay.tsx';
 
+/** How long the return-to-review hint stays up each time focus enters the artifact. */
+export const RETURN_HINT_MS = 3000;
+
+/**
+ * Names the shortcut back to the review controls, then hides so it does not keep covering the
+ * artifact. Mounted while the artifact has focus, so each entry shows it again.
+ */
+function ReturnFocusHint() {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(false), RETURN_HINT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute right-2 bottom-2 max-w-[calc(100%-1rem)] rounded-md border border-border bg-surface px-2.5 py-1 text-fg-muted text-sm shadow-popover"
+    >
+      {t('web.shortcuts.returnFocus', { keys: formatShortcut(RETURN_TO_REVIEW_KEYS) })}
+    </p>
+  );
+}
+
 /**
  * The artifact in its sandboxed frame, sized and scaled by `box`. The wrapper
  * carries `data-annotator`; a thin bar runs along the top while a page loads;
@@ -100,14 +125,7 @@ export function ContentFrame({
           style={{ ...frameSize, colorScheme: 'light', backgroundColor: 'Canvas' }}
         />
       )}
-      {returnFocusHint && focused && bridge.annotator === 'ready' ? (
-        <p
-          role="status"
-          className="pointer-events-none absolute right-2 bottom-2 max-w-[calc(100%-1rem)] rounded-md border border-border bg-surface px-2.5 py-1 text-fg-muted text-sm shadow-popover"
-        >
-          {t('web.shortcuts.returnFocus', { keys: formatShortcut(RETURN_TO_REVIEW_KEYS) })}
-        </p>
-      ) : null}
+      {returnFocusHint && focused && bridge.annotator === 'ready' ? <ReturnFocusHint /> : null}
       {bridge.annotator === 'missing' ? (
         <PointOverlay
           box={box}

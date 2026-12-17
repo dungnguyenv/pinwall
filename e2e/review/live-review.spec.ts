@@ -46,6 +46,14 @@ test('the artifact can return focus to the review keyboard shortcuts', async ({
   await page.keyboard.press('Escape');
   await expect(input).toBeFocused();
 
+  // The hint leaves by itself while the artifact keeps focus; the shortcut still works.
+  await expect(hint).not.toBeVisible();
+  await expect(input).toBeFocused();
+
+  await page.keyboard.press('Alt+Shift+KeyR');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await input.click();
+  await expect(hint).toBeVisible();
   await page.keyboard.press('Alt+Shift+KeyR');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(hint).not.toBeVisible();

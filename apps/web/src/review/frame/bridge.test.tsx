@@ -2,7 +2,7 @@ import type { Anchor } from '@pinwall/shared/protocol';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { nestedWindow, simFrame } from '../../test/annotator-sim.ts';
-import { ContentFrame } from './content-frame.tsx';
+import { ContentFrame, RETURN_HINT_MS } from './content-frame.tsx';
 import type { FrameBox } from './device.ts';
 import { CONTENT_ALLOW, CONTENT_SANDBOX, READY_TIMEOUT_MS } from './sandbox.ts';
 import {
@@ -39,12 +39,20 @@ const PINS = [P1, P2];
 interface HarnessProps extends Partial<FrameBridgeOptions> {
   base?: string;
   box?: FrameBox;
+  returnFocusHint?: boolean;
 }
 
 /** The bridge the harness rendered last. */
 let current: FrameBridge;
 
-function Harness({ base = BASE, box = BOX, pins = PINS, mode = 'browse', ...o }: HarnessProps) {
+function Harness({
+  base = BASE,
+  box = BOX,
+  pins = PINS,
+  mode = 'browse',
+  returnFocusHint,
+  ...o
+}: HarnessProps) {
   const bridge = useFrameBridge(base, { pins, mode, ...o });
   current = bridge;
   return (
@@ -56,6 +64,7 @@ function Harness({ base = BASE, box = BOX, pins = PINS, mode = 'browse', ...o }:
       mode={mode}
       onPicked={(p) => o.onPicked?.(p)}
       onPinClicked={(id) => o.onPinClicked?.(id)}
+      returnFocusHint={returnFocusHint}
     />
   );
 }
@@ -592,4 +601,76 @@ test('scroll messages come only from the top content window', () => {
   act(() => current.scrollTo({ x: 0.3, y: 0.6 }));
   expect(top.received().at(-1)).toEqual({ pinwall: 1, type: 'scroll-to', x: 0.3, y: 0.6 });
   expect(nested.received().some((m) => m.type === 'scroll-to')).toBe(false);
+});
+
+const returnHint = () => screen.queryByText(/Return to review controls/);
+
+/** Focus moves into the artifact: the browser blurs the app's window as the frame takes it. */
+function enterFrame(frame: HTMLIFrameElement) {
+  act(() => {
+    frame.focus();
+    fireEvent.blur(window);
+    vi.advanceTimersByTime(0);
+  });
+}
+
+/** Focus moves from the artifact to a control of the app. */
+function leaveFrame() {
+  const control = document.createElement('button');
+  document.body.append(control);
+  act(() => {
+    control.focus();
+    fireEvent.focusIn(control);
+  });
+  control.remove();
+}
+
+test('the return hint hides by itself while the artifact keeps focus, and shows on the next entry', () => {
+  vi.useFakeTimers();
+  const s = setup({ returnFocusHint: true });
+  s.top().ready();
+  expect(returnHint()).toBeNull();
+
+  enterFrame(s.frame());
+  act(() => vi.advanceTimersByTime(RETURN_HINT_MS - 1));
+  expect(returnHint()).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1));
+  expect(returnHint()).toBeNull();
+  expect(s.frame()).toHaveFocus();
+
+  // The app window coming back with the artifact still focused is not a new entry.
+  fireEvent.focus(window);
+  expect(returnHint()).toBeNull();
+
+  leaveFrame();
+  enterFrame(s.frame());
+  expect(returnHint()).toBeInTheDocument();
+});
+
+test('leaving the artifact early gives the next return hint its full time', () => {
+  vi.useFakeTimers();
+  const s = setup({ returnFocusHint: true });
+  s.top().ready();
+
+  enterFrame(s.frame());
+  act(() => vi.advanceTimersByTime(RETURN_HINT_MS - 1));
+  leaveFrame();
+  expect(returnHint()).toBeNull();
+
+  enterFrame(s.frame());
+  act(() => vi.advanceTimersByTime(RETURN_HINT_MS - 1));
+  expect(returnHint()).toBeInTheDocument();
+});
+
+test('the return hint counts from when the annotator is ready, not from focus', () => {
+  vi.useFakeTimers();
+  const s = setup({ returnFocusHint: true });
+  enterFrame(s.frame());
+  act(() => vi.advanceTimersByTime(RETURN_HINT_MS));
+  expect(returnHint()).toBeNull();
+
+  s.top().ready();
+  expect(returnHint()).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(RETURN_HINT_MS));
+  expect(returnHint()).toBeNull();
 });
