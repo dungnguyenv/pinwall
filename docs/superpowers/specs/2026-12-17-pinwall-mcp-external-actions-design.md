@@ -136,7 +136,8 @@ new artifacts only. It is left out now because:
 - `docs/connect-an-agent.md`: the new tool in the table, and a short paragraph on actions.
 - `docs/webhooks.md`: an agent can attach a webhook by name over MCP.
 - `CHANGELOG.md`, under Unreleased. No upgrade step.
-- The skill stays as it is. It is at 4,991 of its 5,000 bytes, and the tool description covers this.
+- The skill names the new tool in one line, as a test requires of every tool. It was at 4,991 of its
+  5,000 bytes, so a few words elsewhere in it go.
 
 ## 9. Tests
 

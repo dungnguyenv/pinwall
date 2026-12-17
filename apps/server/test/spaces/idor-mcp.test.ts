@@ -32,6 +32,7 @@ const TOOLS: [string, (ids: CaseIds) => Record<string, unknown>][] = [
       edits: [{ op: 'replace', path: 'index.html', old_string: 'Version 2', new_string: 'v3' }],
     }),
   ],
+  ['set_external_action', (i) => ({ artifact_id: i.q, label: 'Go', url: 'https://example.test/' })],
   ['list_comments', (i) => ({ artifact_id: i.q })],
   ['list_share_links', (i) => ({ artifact_id: i.q })],
   ['get_project', (i) => ({ project_id: i.Q })],

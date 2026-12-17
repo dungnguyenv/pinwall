@@ -133,6 +133,7 @@ An agent reads the list of tools, with a short description of each, when it conn
 | `read_file` | One file of a version, with line numbers: a range, or the lines that contain some text |
 | `create_download_session` | A one-time shell command that downloads a version into a folder |
 | `edit_artifact` | Replaces text in, writes or deletes files on the server, as a new version |
+| `set_external_action` | Sets, replaces or removes an artifact's button: a link or a webhook |
 | `create_publish_session` | A one-time upload URL and the shell command that publishes a folder or a file to it |
 | `publish_inline` | Publishes text files passed in the call, for agents without a shell |
 | `list_comments` | Comment threads, with where each one sits in the source |
@@ -155,6 +156,12 @@ the artifact on the server with `read_file` and `edit_artifact`. When an artifac
 server since its last full publish, a publish of an older copy is refused so that the edit is not
 lost. The agent then brings those changes into its copy and publishes again; it publishes over them
 without merging only when you ask.
+
+An artifact's button (its external action) opens a link or sends a
+[webhook](webhooks.md) the admin configured. `set_external_action` changes it after the artifact is
+published, for anyone who may change it in the web app, and says what it replaced. `get_project`
+lists the webhooks the project can use, and `get_artifact` shows the action. New versions keep it.
+No tool presses the button: a person does.
 
 `read_file`, `create_download_session` and `list_comments` share a limit of 600 calls an hour per
 person.

@@ -9,6 +9,11 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 - **`PINWALL_LIVE_STREAMS_PER_ADDRESS`** sets how many live-update streams one visitor address may
   hold open, 20 by default as before. Raise it when many people reach Pinwall from one address,
   such as through a VPN or a corporate proxy, so that their pages keep their live updates.
+- **External actions over MCP** ([#30](https://github.com/dungnguyenv/pinwall/issues/30)). An agent
+  can set, replace or remove an artifact's button, a link or a webhook, with the new
+  `set_external_action` tool, under the same permissions and checks as the REST API. `get_artifact`
+  shows the action, and `get_project` lists the webhooks the project can use, by name and title.
+  Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
 
 ### Changed
 

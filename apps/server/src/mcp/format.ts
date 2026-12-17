@@ -1,3 +1,4 @@
+import { type ExternalActionView, isWebhookAction } from '@pinwall/shared';
 import type { Config } from '../config/types.ts';
 import type { Located, SourceLocation } from '../content/locate.ts';
 import { t } from '../lib/i18n.ts';
@@ -31,6 +32,19 @@ const CONTINUATION = '    ';
 
 /** `text` on one line: line breaks and control characters become one space; spaces at the ends stay. */
 export const flatten = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+
+/**
+ * What an artifact's button does, on one line: whoever may edit the artifact wrote its label and
+ * URL. A webhook is only named; where it goes is for the admin.
+ */
+export function describeAction(action: ExternalActionView): string {
+  const label = flatten(action.label);
+  if (!isWebhookAction(action)) return t('mcp.action.link', { label, url: flatten(action.url) });
+  return t(action.available ? 'mcp.action.webhook' : 'mcp.action.webhookUnavailable', {
+    label,
+    webhook: action.webhook,
+  });
+}
 
 /**
  * A comment's text as quoted data: control characters (terminal escapes included) are dropped,

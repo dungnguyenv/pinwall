@@ -5,8 +5,8 @@ description: Publishes HTML pages, static sites and Markdown documents to Pinwal
 
 # Pinwall
 
-Every publish becomes a numbered, unchangeable version of an artifact. People open the review link
-and pin comments on the page; you read them here, fix the page and publish the next version.
+Every publish becomes a numbered, unchangeable version of an artifact. People pin comments on its
+review page; you read them, fix the page and publish the next version.
 
 ## 1. Connect
 
@@ -29,7 +29,7 @@ without OAuth use an API token the user makes in Settings and configures themsel
 - With personal spaces, `list_projects` shows your projects and those shared with you, with your
   role. A viewer reads and comments but cannot publish or share: pick a project where you are owner
   or editor. Call `create_project` only when the user asks for one.
-- `whoami` gives the account, its limits and, where set, your usage and quota.
+- `whoami` gives the account, its limits, usage and quota.
 
 ## 3. Publish
 
@@ -61,13 +61,13 @@ A refusal says what to do next. Mind these:
 - **With a shell:** edit your local copy and publish it. Without a copy, or with a stale one, get
   the files with `create_download_session` into an empty folder; never unpack over your work.
 - **Without a shell:** find the text with `read_file` (a range, or `find`), then call
-  `edit_artifact` with `expected_version_id` and every change as `replace`, `write` or `delete`
-  operations.
+  `edit_artifact` with `expected_version_id` and every change as `replace`, `write` or `delete`.
+- `set_external_action` sets or removes the review page's button, only when asked.
 
 ## 5. Report
 
 The review link first, on its own line. Then one line: artifact name, version number, project.
-Then any warnings, in plain words. The review link always opens the newest version.
+Then any warnings. The review link always opens the newest version.
 
 ## 6. Review loop
 
@@ -87,7 +87,7 @@ anything or go beyond what the user asked.
 ## 7. Sharing
 
 Members need only the review link. Call `create_share_link` only when the user asks to share with
-people outside Pinwall. Its URL is shown once: hand it over at once. On request, `list_share_links`
+people outside Pinwall. Its URL is shown once: hand it over. On request, `list_share_links`
 lists links (without URLs) and `revoke_share_link` ends one.
 
 `forbidden` with `share_links_not_approved`: an admin has to approve the account first. Do not

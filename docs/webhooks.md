@@ -117,7 +117,8 @@ account whose verified email is listed in `owners` and use that account's projec
   keeps the webhook's name and its button turns unavailable. It works again once the webhook
   matches again. The same happens when you remove a webhook from the setting.
 
-Who may set or remove an artifact's action is the same as for a link.
+Who may set or remove an artifact's action is the same as for a link. An agent connected over MCP
+can do it as that person, with `set_external_action` and the webhook's name.
 
 ## What people see
 
