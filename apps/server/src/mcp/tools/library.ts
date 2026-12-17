@@ -24,8 +24,9 @@ import {
 } from '../../domain/versions.ts';
 import { badRequest, notFound } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
+import { webhooksInScope } from '../../webhooks/scope.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
-import { flatten, formatBytes, withMore } from '../format.ts';
+import { describeAction, flatten, formatBytes, withMore } from '../format.ts';
 import { authoringNotes } from '../notes.ts';
 import { runTool } from '../results.ts';
 import type { ToolModule } from '../server.ts';
@@ -392,6 +393,7 @@ export const libraryTools: ToolModule = (server, ctx) => {
         ? `${t('mcp.project.followInstructions')}\n\n${row.instructions}`
         : t('mcp.project.noInstructions');
       const folders = await listFolders(deps.db.db, viewer, row.id);
+      const webhooks = await webhooksInScope(deps, deps.db.db, row.id);
       return [
         heading,
         guidance,
@@ -404,6 +406,15 @@ export const libraryTools: ToolModule = (server, ctx) => {
                   name: flatten(folder.name),
                   count: folder.artifact_count,
                 }),
+              ),
+            ]),
+        // By name and title only, as `GET /webhooks` gives them: the rest is for the admin.
+        ...(webhooks.length === 0
+          ? []
+          : [
+              t('mcp.project.webhooks'),
+              ...webhooks.map(({ name, title }) =>
+                t('mcp.project.webhookItem', { name, title: flatten(title) }),
               ),
             ]),
         // What `whoami` says too, so that publishing needs no other call first.
@@ -495,6 +506,11 @@ export const libraryTools: ToolModule = (server, ctx) => {
           details: artifactDetails(artifact),
         }),
         t('mcp.artifact.links', { review: artifact.review_url, raw: artifact.raw_url }),
+        ...(summary.external_action === undefined
+          ? []
+          : [
+              t('mcp.artifact.externalAction', { action: describeAction(summary.external_action) }),
+            ]),
         t('mcp.artifact.versions'),
         ...versions.map(versionLine),
         ...(page.nextCursor === null ? [] : [t('mcp.artifact.olderVersions')]),

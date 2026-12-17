@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { AppEnv, AuthContext } from '../app.ts';
 import type { AppDeps } from '../deps.ts';
+import { actionTools } from './tools/actions.ts';
 import { editTools } from './tools/edit.ts';
 import { fileTools } from './tools/files.ts';
 import { registerIdentityTools } from './tools/identity.ts';
@@ -28,6 +29,7 @@ export const TOOL_NAMES = [
   'read_file',
   'create_download_session',
   'edit_artifact',
+  'set_external_action',
   'create_publish_session',
   'publish_inline',
   'list_comments',
@@ -56,6 +58,7 @@ const TOOL_MODULES: readonly ToolModule[] = [
   libraryTools,
   fileTools,
   editTools,
+  actionTools,
   publishTools,
   reviewTools,
 ];
