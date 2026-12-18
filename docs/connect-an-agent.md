@@ -134,6 +134,7 @@ An agent reads the list of tools, with a short description of each, when it conn
 | `create_download_session` | A one-time shell command that downloads a version into a folder |
 | `edit_artifact` | Replaces text in, writes or deletes files on the server, as a new version |
 | `set_external_action` | Sets, replaces or removes an artifact's button: a link or a webhook |
+| `move_artifacts` | Moves up to 50 artifacts to another project or folder, links and history kept |
 | `create_publish_session` | A one-time upload URL and the shell command that publishes a folder or a file to it |
 | `publish_inline` | Publishes text files passed in the call, for agents without a shell |
 | `list_comments` | Comment threads, with where each one sits in the source |
@@ -146,9 +147,14 @@ An agent reads the list of tools, with a short description of each, when it conn
 To put a new artifact in a folder of its project, an agent passes the folder's name as `folder` to
 `create_publish_session` or `publish_inline`, beside `project_id`, `name` and `tags`. The name is
 found whatever its case, and a folder the project does not have yet is made. A new version stays in
-the folder its artifact is in: moving artifacts between folders is done in the web app or through
-the REST API. `get_project` lists the project's folders, and `list_artifacts` takes `folder` with
-`project_id` to list one of them, or `""` for the artifacts at the top of the project.
+the folder its artifact is in. `get_project` lists the project's folders, and `list_artifacts` takes
+`folder` with `project_id` to list one of them, or `""` for the artifacts at the top of the project.
+
+To move what is already published, ask the agent to: `move_artifacts` takes up to 50 artifacts to
+another project, to its top or into one of its folders (`folder`, which must exist), or to another
+folder of the same project. Nothing is published again: links, versions, comments and tags stay as
+they are. Who can see an artifact follows the project it is in. Who may move what is the same as in
+the web app, see [Project members](spaces.md#project-members).
 
 An agent with the page's files on disk edits them there and publishes them, and one with a shell
 can get them with `create_download_session`. Otherwise, as in Claude Desktop, it reads and changes

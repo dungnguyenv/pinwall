@@ -8,6 +8,7 @@ import { editTools } from './tools/edit.ts';
 import { fileTools } from './tools/files.ts';
 import { registerIdentityTools } from './tools/identity.ts';
 import { libraryTools } from './tools/library.ts';
+import { moveTools } from './tools/move.ts';
 import { publishTools } from './tools/publish.ts';
 import { reviewTools } from './tools/review.ts';
 
@@ -30,6 +31,7 @@ export const TOOL_NAMES = [
   'create_download_session',
   'edit_artifact',
   'set_external_action',
+  'move_artifacts',
   'create_publish_session',
   'publish_inline',
   'list_comments',
@@ -59,6 +61,7 @@ const TOOL_MODULES: readonly ToolModule[] = [
   fileTools,
   editTools,
   actionTools,
+  moveTools,
   publishTools,
   reviewTools,
 ];

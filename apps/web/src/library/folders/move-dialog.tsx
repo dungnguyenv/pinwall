@@ -3,8 +3,18 @@ import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../api/client.ts';
 import type { ArtifactSummary } from '../../api/dto.ts';
-import { useFolders, useMoveToFolder, useProject } from '../../api/library.ts';
-import { Button, cn, Dialog, ErrorState, LoadingRegion, Skeleton, toast } from '../../ui/index.ts';
+import { useFolders, useMoveArtifact, useProject, useProjects } from '../../api/library.ts';
+import { moveTargets } from '../../api/spaces.ts';
+import {
+  Button,
+  cn,
+  Dialog,
+  ErrorState,
+  LoadingRegion,
+  Select,
+  Skeleton,
+  toast,
+} from '../../ui/index.ts';
 
 /** The value of the choice "Top of the project". */
 const TOP = '';
@@ -49,12 +59,12 @@ function Choice({
 }
 
 /**
- * Where `artifact` sits in its project: one of the project's folders, or the
- * top of the project. Each opening starts from where it is; choosing where it
- * is already and moving closes the dialog without a request. A toast says
- * where it went.
+ * Where `artifact` sits: in which project, and there in one of its folders or
+ * at the top. The project is asked for only when there is another one it can
+ * go to. Each opening starts from where it is; choosing where it is already
+ * and moving closes the dialog without a request. A toast says where it went.
  */
-export function MoveToFolderDialog({
+export function MoveDialog({
   artifact,
   open,
   onOpenChange,
@@ -67,8 +77,13 @@ export function MoveToFolderDialog({
   const formId = useId();
   const groupName = useId();
   const project = useProject(artifact.project_id);
-  const folders = useFolders(artifact.project_id, { enabled: open });
-  const move = useMoveToFolder(artifact);
+  const projects = useProjects(false);
+  const targets = project.data ? moveTargets(project.data, projects.data?.items ?? []) : [];
+  const [targetId, setTargetId] = useState(artifact.project_id);
+  const target = targets.find((p) => p.id === targetId) ?? project.data;
+  const elsewhere = targetId !== artifact.project_id;
+  const folders = useFolders(targetId, { enabled: open });
+  const move = useMoveArtifact(artifact);
   const current = artifact.folder?.id ?? TOP;
   const [choice, setChoice] = useState(current);
   const [error, setError] = useState<string | null>(null);
@@ -77,31 +92,44 @@ export function MoveToFolderDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
+      setTargetId(artifact.project_id);
       setChoice(current);
       setError(null);
     }
   }
 
-  const projectName = project.data?.name ?? '';
+  const chooseProject = (id: string) => {
+    setTargetId(id);
+    setChoice(id === artifact.project_id ? current : TOP);
+    setError(null);
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (move.isPending) return;
-    if (choice === current) {
+    if (move.isPending || target === undefined) return;
+    if (!elsewhere && choice === current) {
       onOpenChange(false);
       return;
     }
     setError(null);
-    move.mutate(choice === TOP ? null : choice, {
-      onSuccess: (moved) => {
-        onOpenChange(false);
-        toast.success(
-          moved.folder
-            ? t('web.move.moved', { folder: moved.folder.name })
-            : t('web.move.movedTop', { project: projectName }),
-        );
+    const folderId = choice === TOP ? null : choice;
+    move.mutate(
+      { project: target, folderId },
+      {
+        onSuccess: (moved) => {
+          onOpenChange(false);
+          const folder = moved.folder?.name;
+          if (folder === undefined) {
+            toast.success(t('web.move.movedTop', { project: target.name }));
+          } else if (elsewhere) {
+            toast.success(t('web.move.movedProject', { folder, project: target.name }));
+          } else {
+            toast.success(t('web.move.moved', { folder }));
+          }
+        },
+        onError: (caught) => setError(errorMessage(caught, t)),
       },
-      onError: (caught) => setError(errorMessage(caught, t)),
-    });
+    );
   };
 
   let body: ReactNode;
@@ -168,9 +196,9 @@ export function MoveToFolderDialog({
       onOpenChange={onOpenChange}
       title={t('web.move.title')}
       description={
-        projectName === ''
+        project.data === undefined
           ? undefined
-          : t('web.move.description', { name: artifact.name, project: projectName })
+          : t('web.move.description', { name: artifact.name, project: project.data.name })
       }
       size="sm"
       footer={
@@ -182,14 +210,32 @@ export function MoveToFolderDialog({
             type="submit"
             form={formId}
             loading={move.isPending}
-            disabled={folders.data === undefined}
+            disabled={folders.data === undefined || target === undefined}
           >
             {t('web.move.submit')}
           </Button>
         </>
       }
     >
-      {body}
+      <div className="flex flex-col gap-4">
+        {targets.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            <Select
+              label={t('web.move.project')}
+              value={targetId}
+              onValueChange={chooseProject}
+              options={targets.map((p) => ({ value: p.id, label: p.name }))}
+              disabled={move.isPending}
+            />
+            {elsewhere && target ? (
+              <p className="text-fg-muted text-sm">
+                {t('web.move.projectNote', { project: target.name })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {body}
+      </div>
     </Dialog>
   );
 }
