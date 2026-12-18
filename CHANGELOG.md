@@ -4,6 +4,10 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ## Unreleased
 
+### Upgrading from 1.10
+
+- The database schema is unchanged.
+
 ### Added
 
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
