@@ -2,6 +2,16 @@
 
 Every release of Pinwall, newest first. See the [release version policy](CONTRIBUTING.md#release-versions).
 
+## Unreleased
+
+### Added
+
+- **Move artifacts to another project**, with their links, versions, comments and tags kept. The
+  review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
+  the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,
+  so an agent no longer publishes them again. Who may move what is as it was in the REST API.
+  Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
+
 ## 1.10.0
 
 ### Upgrading from 1.9
@@ -18,11 +28,6 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   can set, replace or remove an artifact's button, a link or a webhook, with the new
   `set_external_action` tool, under the same permissions and checks as the REST API. `get_artifact`
   shows the action, and `get_project` lists the webhooks the project can use, by name and title.
-  Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
-- **Move artifacts to another project**, with their links, versions, comments and tags kept. The
-  review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
-  the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,
-  so an agent no longer publishes them again. Who may move what is as it was in the REST API.
   Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
 
 ### Changed
