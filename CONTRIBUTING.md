@@ -120,22 +120,43 @@ say why in the body when the reason is not obvious. Add changes that users will 
 
 ## Release versions
 
-Pinwall follows [Semantic Versioning](https://semver.org/). Choose the version for the full set of
-changes that will ship together. Update the version files and add the numbered changelog section
-when preparing the release.
+Pinwall follows [Semantic Versioning](https://semver.org/). Each full release asks the people who
+run Pinwall to read its changelog, take a backup and upgrade, so full releases come on a steady
+schedule and carry a set of changes. Pre-releases let anyone try a change as soon as it merges.
 
-- **Patch (`1.8.0` → `1.8.1` → `1.8.2`).** Ship backward-compatible fixes to existing behavior,
-  including UI, accessibility, and translation fixes. Group routine fixes when practical. Ship an
-  urgent regression or security fix as soon as it is verified. If the default branch already has
-  new features, use `release/1.8` to ship just the fixes for `1.8.x`.
-- **Minor (`1.8.x` → `1.9.0`).** Group small, backward-compatible features into the next planned
-  minor release. A feature PR can merge and wait for that release. Include any fixes that are
-  ready to ship with it.
-- **Major (`1.x.y` → `2.0.0`).** Use for changes that break compatibility with a supported Pinwall
-  interface. Explain the impact and upgrade steps in the changelog.
+- **Minor (`1.10.x` → `1.11.0`): about every four weeks.** A feature merges into the default
+  branch and waits under `## Unreleased` for the next minor release. A release that changes the
+  database schema is always a minor release, never a patch.
+- **Patch (`1.11.0` → `1.11.1`): when fixes are ready.** Backward-compatible fixes to existing
+  behavior, including UI, accessibility and translation fixes. Group routine fixes. Ship a
+  regression or security fix as soon as it is verified. When the default branch already holds new
+  features, ship the fix from `release/1.11` instead.
+- **Major (`1.x.y` → `2.0.0`): only for a change that breaks a supported interface.** These are
+  the REST API under `/api/v1`, the MCP tools, the `PINWALL_*` settings, the Helm chart's values,
+  the `pinwall` command line, and upgrading a database or restoring a backup of an earlier 1.x
+  release. Explain the impact and the upgrade steps in the changelog.
+- **Pre-release (`1.11.0-beta.1`, `1.11.0-beta.2`, then `1.11.0-rc.1`): whenever a change should
+  be tried.** For example, run one on a staging instance, or point the person who opened an issue
+  to it. A pre-release gets its own image and chart, and the GitHub release is marked as a
+  pre-release. It does not move the `latest`, `1` or `1.11` image tags, and the install commands
+  in the docs keep naming the newest full release. Cut an `rc` a few days before a minor release,
+  once nothing more is meant to go in.
 
-Move only the entries that are shipping from `Unreleased` into the numbered changelog section.
-Leave the remaining entries for a later release.
+To prepare a release, set every version with `pnpm release:bump <version>`, such as
+`pnpm release:bump 1.11.0-beta.1`. For a full release it also sets the version that the install
+commands and the Compose examples name. Then write the changelog:
+
+- **A pre-release** needs no changelog edit: its notes are the `## Unreleased` section, unless you
+  add a `## 1.11.0-beta.1` section of its own.
+- **A full release** needs a `## 1.11.0` section. Move only the entries that are shipping from
+  `## Unreleased` into it, and leave the rest for a later release.
+
+Commit as `chore: release <version>`. When that commit is on the default branch (or on
+`release/<major>.<minor>` for a patch to an older line), push the tag `v<version>`. The release
+workflow checks the tag against the repository before it builds anything.
+
+When a change ships first in a pre-release, say so on its issue, for example "in 1.11.0-beta.2,
+and in 1.11.0 when it is released".
 
 ## Original work only
 

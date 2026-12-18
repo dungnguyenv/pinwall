@@ -12,9 +12,15 @@
  *   tsx src/release.ts notes <tag> <digest> --out <file>  writes the GitHub release notes
  *   tsx src/release.ts chart <tag> <digest>               sets the chart's version and image digest
  *
+ * and the one a maintainer runs to prepare a release (`pnpm release:bump <version>`):
+ *
+ *   tsx src/release.ts bump <version>                     sets every version that `check` reads
+ *
  * `check` runs before anything is built, so a tag that does not match the repository stops the
- * release there. Paths are relative to the repository root. Exit codes: 0 done, 1 a problem,
- * 2 a usage error.
+ * release there. A pre-release (`1.11.0-beta.1`) differs from a full release in two ways: its
+ * notes are the changelog's `## Unreleased` section unless it has a section of its own, and the
+ * install commands and Compose examples keep naming the newest full release. Paths are relative
+ * to the repository root. Exit codes: 0 done, 1 a problem, 2 a usage error.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -52,6 +58,11 @@ function assertVersion(version: string): void {
   }
 }
 
+/** Whether `version` is a pre-release, such as 1.11.0-beta.1. */
+function isPrerelease(version: string): boolean {
+  return version.includes('-');
+}
+
 /** Major, minor and patch of a version without a pre-release part: '1.10.0' → [1, 10, 0]. */
 function numbers(version: string): [number, number, number] {
   const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
@@ -76,11 +87,11 @@ function compareNumbers(a: readonly number[], b: readonly number[]): number {
  */
 export function imageTags(version: string, repositoryTags: readonly string[]): string[] {
   assertVersion(version);
-  if (version.includes('-')) return [version];
+  if (isPrerelease(version)) return [version];
   const own = numbers(version);
   const releases = repositoryTags.flatMap((tag) => {
     const released = TAG_PATTERN.exec(tag)?.[1];
-    return released === undefined || released.includes('-') ? [] : [numbers(released)];
+    return released === undefined || isPrerelease(released) ? [] : [numbers(released)];
   });
   /** Whether no release that shares the first `shared` numbers with this one is newer. */
   const newest = (shared: number) =>
@@ -164,7 +175,9 @@ const VERSION_MENTIONS: readonly { file: string; field: string; pattern: RegExp 
 /**
  * Each version in the repository that is not `version`: the `version` of every package.json, the
  * chart's `version` and `appVersion`, and the version that the install commands of the READMEs
- * and the image of the Compose examples name. An empty list means the repository is ready for it.
+ * and the image of the Compose examples name. For a pre-release, those install commands and
+ * examples are not held to it: they keep naming a full release, the one people should install.
+ * An empty list means the repository is ready for it.
  */
 export function checkVersions(root: string, version: string): string[] {
   const problems: string[] = [];
@@ -186,32 +199,118 @@ export function checkVersions(root: string, version: string): string[] {
   compare(chartFile, 'appVersion', chart?.appVersion);
   for (const { file, field, pattern } of VERSION_MENTIONS) {
     const mentioned = [...readFileSync(join(root, file), 'utf8').matchAll(pattern)].map(
-      (match) => match[1],
+      (match) => match[1] ?? '',
     );
     if (mentioned.length === 0) compare(file, field, undefined);
-    for (const actual of new Set(mentioned)) compare(file, field, actual);
+    for (const actual of new Set(mentioned)) {
+      if (!isPrerelease(version)) compare(file, field, actual);
+      else if (isPrerelease(actual)) {
+        problems.push(
+          `${file}: ${field} is ${actual}, a pre-release: it should name the newest full release`,
+        );
+      }
+    }
   }
   return problems;
 }
 
 /**
- * The body of the changelog's `## <version>` section (a date may follow the version), up to the
- * next `## ` heading. A missing or empty section throws.
+ * The package.json `text` with `version` as its `version`, every other byte as it was. The first
+ * `"version"` of a package.json is its own, as npm and pnpm write one; a file where it is not is
+ * refused rather than changed in the wrong place.
+ */
+function setPackageVersion(text: string, version: string, file: string): string {
+  const field = /("version"\s*:\s*)"[^"]*"/;
+  const changed = text.replace(field, (_match, start: string) => `${start}"${version}"`);
+  const manifest = JSON.parse(changed) as { version?: unknown };
+  if (changed === text && manifest.version !== version) {
+    throw new Error(`${file} has no "version" to set`);
+  }
+  if (manifest.version !== version) {
+    throw new Error(`${file}: its first "version" is not the package's own; set it by hand`);
+  }
+  return changed;
+}
+
+/**
+ * Prepares the repository at `root` for a release of `version`: the `version` of every
+ * package.json, and the chart's `version` and `appVersion`. For a full release, also the version
+ * that the install commands and the Compose examples name; a pre-release leaves them on the
+ * newest full release. The image digest and the changelog are not touched: the release workflow
+ * sets the one, and the other is for a person to write. Every file is read and changed before any
+ * is written, so an error leaves the repository as it was. The result is the files written.
+ */
+export function bumpVersion(root: string, version: string): string[] {
+  assertVersion(version);
+  const changes = new Map<string, string>();
+  for (const file of packageFiles(root)) {
+    changes.set(file, setPackageVersion(readFileSync(join(root, file), 'utf8'), version, file));
+  }
+  const chartFile = `${CHART_DIR}/Chart.yaml`;
+  changes.set(
+    chartFile,
+    editYaml(join(root, chartFile), (doc) => {
+      setScalar(doc, ['version'], version, chartFile);
+      setScalar(doc, ['appVersion'], version, chartFile);
+    }),
+  );
+  if (!isPrerelease(version)) {
+    for (const { file, pattern } of VERSION_MENTIONS) {
+      const text = changes.get(file) ?? readFileSync(join(root, file), 'utf8');
+      changes.set(
+        file,
+        text.replace(
+          pattern,
+          (match, mentioned: string) => `${match.slice(0, -mentioned.length)}${version}`,
+        ),
+      );
+    }
+  }
+  const written: string[] = [];
+  for (const [file, text] of changes) {
+    if (readFileSync(join(root, file), 'utf8') === text) continue;
+    writeFileSync(join(root, file), text);
+    written.push(file);
+  }
+  return written;
+}
+
+/** The heading of the changelog's section for what has not been released yet. */
+const UNRELEASED = 'Unreleased';
+
+/**
+ * The notes of a release in the changelog: the body of its `## <version>` section (a date may
+ * follow the version), up to the next `## ` heading. A pre-release without a section of its own
+ * takes the `## Unreleased` section instead, so that trying what is coming needs no changelog
+ * edit. A missing or empty section throws.
  */
 function changelogSection(changelog: string, version: string): string {
   // A release version holds only letters, digits, '-' and '.', so '.' is all there is to escape.
   assertVersion(version);
-  const escaped = version.replaceAll('.', '\\.');
-  const heading = new RegExp(`^## ${escaped}(?:\\s.*)?$`);
   const lines = changelog.split(/\r?\n/);
-  const start = lines.findIndex((line) => heading.test(line));
-  if (start === -1) throw new Error(`CHANGELOG.md has no "## ${version}" section`);
+  const find = (title: string) => {
+    const heading = new RegExp(`^## ${title.replaceAll('.', '\\.')}(?:\\s.*)?$`);
+    return lines.findIndex((line) => heading.test(line));
+  };
+  let title = version;
+  let start = find(version);
+  if (start === -1 && isPrerelease(version)) {
+    title = UNRELEASED;
+    start = find(UNRELEASED);
+  }
+  if (start === -1) {
+    throw new Error(
+      isPrerelease(version)
+        ? `CHANGELOG.md has no "## ${version}" or "## ${UNRELEASED}" section`
+        : `CHANGELOG.md has no "## ${version}" section`,
+    );
+  }
   const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   const body = lines
     .slice(start + 1, next === -1 ? undefined : next)
     .join('\n')
     .trim();
-  if (body === '') throw new Error(`The "## ${version}" section of CHANGELOG.md is empty`);
+  if (body === '') throw new Error(`The "## ${title}" section of CHANGELOG.md is empty`);
   return body;
 }
 
@@ -223,8 +322,15 @@ export function releaseNotes(changelog: string, version: string, p: { digest: st
   assertDigest(p.digest);
   const section = changelogSection(changelog, version);
   const image = `${IMAGE}@${p.digest}`;
+  const prerelease = isPrerelease(version)
+    ? [
+        `**A pre-release of Pinwall ${version.slice(0, version.indexOf('-'))}**, for trying what is coming. It may still change before the release: run a full release in production.`,
+        '',
+      ]
+    : [];
   // One line per paragraph: a GitHub release shows every line break of its text.
   return [
+    ...prerelease,
     section,
     '',
     '### Image',
@@ -292,7 +398,7 @@ export function setChartRelease(chartDir: string, p: { version: string; digest: 
 }
 
 const USAGE =
-  'usage: release.ts check <tag> | outputs <tag> <tags-file> --out <file> | notes <tag> <digest> --out <file> | chart <tag> <digest>';
+  'usage: release.ts check <tag> | outputs <tag> <tags-file> --out <file> | notes <tag> <digest> --out <file> | chart <tag> <digest> | bump <version>';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -334,7 +440,7 @@ export function main(argv: string[], root: string = ROOT): number {
         console.error(`${tag}: the repository is not ready for this release`);
         return 1;
       }
-      console.log(`${tag}: every version is ${version}, and CHANGELOG.md has its section`);
+      console.log(`${tag}: every version is ${version}, and CHANGELOG.md has its notes`);
       return 0;
     }
 
@@ -348,7 +454,7 @@ export function main(argv: string[], root: string = ROOT): number {
       const tags = imageTags(version, repositoryTags);
       const lines = [
         `version=${version}`,
-        `prerelease=${version.includes('-')}`,
+        `prerelease=${isPrerelease(version)}`,
         `latest=${tags.includes('latest')}`,
         `tags=${tags.map((name) => `${IMAGE}:${name}`).join(',')}`,
       ];
@@ -374,6 +480,24 @@ export function main(argv: string[], root: string = ROOT): number {
       const version = releaseVersion(tag);
       setChartRelease(join(root, CHART_DIR), { version, digest });
       console.log(`${CHART_DIR}: version ${version}, image ${IMAGE}@${digest}`);
+      return 0;
+    }
+
+    // The second word is a version here, not a tag: `bump 1.11.0`, as package.json writes it.
+    if (command === 'bump' && tag !== undefined && count === 2 && out === undefined) {
+      const version = tag.startsWith('v') ? tag.slice(1) : tag;
+      const written = bumpVersion(root, version);
+      for (const file of written) console.log(`${file}: ${version}`);
+      const problems = checkVersions(root, version);
+      if (problems.length > 0) {
+        for (const problem of problems) console.error(problem);
+        return 1;
+      }
+      console.log(
+        isPrerelease(version)
+          ? `Every version is ${version}. Its notes will be the changelog's "## ${UNRELEASED}" section; then tag v${version}.`
+          : `Every version is ${version}. Move what ships from "## ${UNRELEASED}" into a "## ${version}" section of CHANGELOG.md; then tag v${version}.`,
+      );
       return 0;
     }
   } catch (error) {
