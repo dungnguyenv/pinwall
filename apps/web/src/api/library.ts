@@ -382,23 +382,46 @@ export function useEditTags(
   });
 }
 
+/** Where an artifact goes: a project, and one of its folders or with `null` its top. */
+export interface MoveTarget {
+  project: Project;
+  folderId: string | null;
+}
+
 /**
- * Puts an artifact in a folder of its project, or with `null` at the top. The
- * answer replaces the cached artifact; the lists and the project's folder
- * counts refresh.
+ * Moves an artifact to a folder of its project or of another one, or to the top of either. The
+ * answer replaces the cached artifact; the lists, the projects' artifact counts and both projects'
+ * folder counts refresh.
  */
-export function useMoveToFolder(
+export function useMoveArtifact(
   artifact: Pick<ArtifactSummary, 'id' | 'project_id'>,
-): UseMutationResult<ArtifactSummary, ApiError, string | null> {
+): UseMutationResult<ArtifactSummary, ApiError, MoveTarget> {
   const queryClient = useQueryClient();
-  return useMutation<ArtifactSummary, ApiError, string | null>({
-    mutationFn: (folderId) => updateArtifact(artifact.id, { folder_id: folderId }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(qk.artifact(updated.id), updated);
-      return Promise.all([
+  const from = artifact.project_id;
+  return useMutation<ArtifactSummary, ApiError, MoveTarget>({
+    mutationFn: ({ project, folderId }) =>
+      updateArtifact(artifact.id, {
+        ...(project.id === from ? {} : { project_id: project.id }),
+        folder_id: folderId,
+      }),
+    onSuccess: (updated, { project }) => {
+      const refreshes = [
         queryClient.invalidateQueries({ queryKey: qk.artifactLists }),
-        queryClient.invalidateQueries({ queryKey: qk.folders(artifact.project_id) }),
-      ]);
+        queryClient.invalidateQueries({ queryKey: qk.folders(from) }),
+      ];
+      if (project.id !== from) {
+        // Before the artifact says it is there: the person's rights on it come from their role in
+        // the project, and without one the review would hide this dialog before it can finish.
+        queryClient.setQueryData<Project>(qk.project(project.id), (known) => known ?? project);
+        refreshes.push(
+          queryClient.invalidateQueries({ queryKey: qk.folders(project.id) }),
+          queryClient.invalidateQueries({ queryKey: qk.projectLists }),
+          queryClient.invalidateQueries({ queryKey: qk.project(from) }),
+          queryClient.invalidateQueries({ queryKey: qk.project(project.id) }),
+        );
+      }
+      queryClient.setQueryData(qk.artifact(updated.id), updated);
+      return Promise.all(refreshes);
     },
   });
 }

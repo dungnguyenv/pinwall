@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
+import { delay, HttpResponse, http } from 'msw';
 import { afterEach, expect, test } from 'vitest';
 import type { ArtifactSummary, Folder, Project, UpdateArtifactRequest } from '../../api/dto.ts';
 import i18n from '../../i18n.ts';
@@ -296,10 +296,10 @@ async function openMoveDialog(user: UserEvent): Promise<HTMLElement> {
   const menu = await screen.findByRole('menu', {}, TIMEOUT);
   const item = within(menu)
     .getAllByRole('menuitem')
-    .find((i) => labelOf(i) === 'Move to folder…');
-  if (!item) throw new Error('No Move to folder… in the menu');
+    .find((i) => labelOf(i) === 'Move…');
+  if (!item) throw new Error('No Move… in the menu');
   await user.click(item);
-  return screen.findByRole('dialog', { name: 'Move to folder' }, TIMEOUT);
+  return screen.findByRole('dialog', { name: 'Move artifact' }, TIMEOUT);
 }
 
 test('the review menu moves an artifact into a folder and back to the top', async () => {
@@ -319,7 +319,9 @@ test('the review menu moves an artifact into a folder and back to the top', asyn
   await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
 
   let dialog = await openMoveDialog(user);
-  expect(dialog).toHaveTextContent('Choose where “Pricing” sits in Launch site.');
+  expect(dialog).toHaveTextContent('Choose where “Pricing” goes. It is in Launch site now.');
+  // There is no other project to choose.
+  expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
   const choices = within(dialog).getAllByRole('radio');
   expect(choices.map((radio) => radio.closest('label')?.textContent)).toEqual([
     'Top of the project',
@@ -370,8 +372,123 @@ test.each([
     await within(breadcrumb).findByRole('link', { name: 'Launch site' }, TIMEOUT);
     await user.click(screen.getByRole('button', { name: 'More actions' }));
     const menu = await screen.findByRole('menu', {}, TIMEOUT);
-    expect(within(menu).getAllByRole('menuitem').map(labelOf).includes('Move to folder…')).toBe(
-      offered,
-    );
+    expect(within(menu).getAllByRole('menuitem').map(labelOf).includes('Move…')).toBe(offered);
   },
 );
+
+/** Serves the review of Pricing, in Launch site, and the projects around it. */
+function serveMove(current: Project, others: Project[], folders: Record<string, Folder[]>) {
+  const s = serveReview();
+  s.artifact = { ...s.artifact, can_manage: true };
+  const projects = [current, ...others];
+  serveFolders(() => folders);
+  const patches: UpdateArtifactRequest[] = [];
+  // Once it moved, what refreshes takes a while, as over a real network: the dialog must last.
+  const slow = () => (patches.length > 0 ? delay(150) : undefined);
+  server.use(
+    http.get(`${API}/projects`, async () => {
+      await slow();
+      return HttpResponse.json(fx.page(projects));
+    }),
+    http.get(`${API}/projects/:id`, async ({ params }) => {
+      await slow();
+      const project = projects.find((p) => p.id === params.id);
+      return project ? HttpResponse.json(project) : apiError(404, 'not_found', 'No such project.');
+    }),
+    http.patch(`${API}/artifacts/art_1`, async ({ request }) => {
+      const body = (await request.json()) as UpdateArtifactRequest;
+      patches.push(body);
+      const project_id = body.project_id ?? s.artifact.project_id;
+      const folder = (folders[project_id] ?? []).find((f) => f.id === body.folder_id);
+      s.artifact = {
+        ...s.artifact,
+        project_id,
+        folder: folder ? { id: folder.id, name: folder.name } : null,
+      };
+      return HttpResponse.json(s.artifact);
+    }),
+  );
+  return { s, patches };
+}
+
+async function chooseProject(user: UserEvent, dialog: HTMLElement, name: string) {
+  await user.click(await within(dialog).findByRole('combobox', { name: 'Project' }, TIMEOUT));
+  await user.click(await screen.findByRole('option', { name }, TIMEOUT));
+}
+
+const quixx = fx.project({ id: 'prj_3', name: 'Quixx' });
+const plans = fx.folder({ id: 'fld_3', project_id: 'prj_3', name: 'Plans' });
+
+test('the review menu moves an artifact to another project, at the top or in a folder', async () => {
+  const { s, patches } = serveMove(launchSite, [quixx], { prj_2: [designDocs], prj_3: [plans] });
+  s.artifact = { ...s.artifact, folder: { id: 'fld_1', name: 'Design docs' } };
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  let dialog = await openMoveDialog(user);
+  expect(await within(dialog).findByRole('radio', { name: 'Design docs' })).toBeChecked();
+  await chooseProject(user, dialog, 'Quixx');
+  // The folders are the chosen project's, and it starts at the top of it.
+  expect(await within(dialog).findByRole('radio', { name: 'Plans' }, TIMEOUT)).not.toBeChecked();
+  expect(within(dialog).queryByRole('radio', { name: 'Design docs' })).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('radio', { name: 'Top of the project' })).toBeChecked();
+  expect(dialog).toHaveTextContent('Who can see it follows Quixx.');
+  // Back to its own project: where it is.
+  await chooseProject(user, dialog, 'Launch site');
+  expect(await within(dialog).findByRole('radio', { name: 'Design docs' }, TIMEOUT)).toBeChecked();
+  expect(dialog).not.toHaveTextContent('Who can see it follows');
+
+  await chooseProject(user, dialog, 'Quixx');
+  await within(dialog).findByRole('radio', { name: 'Plans' }, TIMEOUT);
+  await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+  expect(await screen.findByText('Moved to the top of Quixx', {}, TIMEOUT)).toBeInTheDocument();
+  expect(patches).toEqual([{ project_id: 'prj_3', folder_id: null }]);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(await within(breadcrumb).findByRole('link', { name: 'Quixx' }, TIMEOUT)).toBeVisible();
+
+  s.artifact = { ...s.artifact, project_id: 'prj_3' };
+  dialog = await openMoveDialog(user);
+  await chooseProject(user, dialog, 'Launch site');
+  await user.click(await within(dialog).findByRole('radio', { name: 'Design docs' }, TIMEOUT));
+  await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+  expect(
+    await screen.findByText('Moved to “Design docs” in Launch site', {}, TIMEOUT),
+  ).toBeInTheDocument();
+  expect(patches[1]).toEqual({ project_id: 'prj_2', folder_id: 'fld_1' });
+});
+
+test('in personal mode, only projects of the same owner one may publish in are offered', async () => {
+  const current = fxShared('editor', { id: 'prj_2', name: 'Launch site' });
+  const { patches } = serveMove(
+    current,
+    [
+      fxShared('editor', { id: 'prj_3', name: 'Quixx' }),
+      fxShared('viewer', { id: 'prj_4', name: 'Only viewed' }),
+      fx.project({
+        id: 'prj_5',
+        name: 'My own',
+        role: 'owner',
+        owner: { id: reviewer.id, name: reviewer.name },
+      }),
+    ],
+    {},
+  );
+  const { user } = renderRoute('/a/art_1', { me: reviewer, config: PERSONAL });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  const breadcrumb = await screen.findByRole('navigation', { name: 'Breadcrumb' }, TIMEOUT);
+  await within(breadcrumb).findByRole('link', { name: 'Launch site' }, TIMEOUT);
+
+  const dialog = await openMoveDialog(user);
+  await user.click(await within(dialog).findByRole('combobox', { name: 'Project' }, TIMEOUT));
+  expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+    'Launch site',
+    'Quixx',
+  ]);
+  await user.click(screen.getByRole('option', { name: 'Quixx' }));
+  await within(dialog).findByRole('radio', { name: 'Top of the project' }, TIMEOUT);
+  await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+  // The role in the new project is known at once, so the menu and its toast stay.
+  expect(await screen.findByText('Moved to the top of Quixx', {}, TIMEOUT)).toBeInTheDocument();
+  expect(patches).toEqual([{ project_id: 'prj_3', folder_id: null }]);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});

@@ -83,6 +83,14 @@ export const DESCRIPTIONS = {
       'that opens a link or sends a webhook the admin configured. It does not press the button. ' +
       'The answer says what it replaced. New versions keep the action.',
   },
+  move_artifacts: {
+    title: 'Move artifacts',
+    description:
+      'Only when the user asks: moves up to 50 artifacts to another project, or to a folder. ' +
+      'Links, versions, comments and tags stay, so never publish a page again to move it. Who ' +
+      'can see it follows the new project. With personal spaces, both projects must have the ' +
+      'same owner. One that cannot move fails alone and the rest go on.',
+  },
   create_publish_session: {
     title: 'Start a publish',
     description:

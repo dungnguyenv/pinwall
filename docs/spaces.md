@@ -67,7 +67,7 @@ Which role to give:
 | Comment, reply, resolve and reopen threads | yes | yes | yes |
 | Publish a new artifact or version, and restore a version | yes | yes | no |
 | Rename, retag or delete an artifact or a version | all | only what they published | no |
-| Move an artifact into a folder or out of one | all | only what they published | no |
+| Move an artifact to a folder, or to another project | all | only what they published | no |
 | Make, rename and delete folders | yes | yes | no |
 | Delete other people's comments | yes | no | no |
 | Make share links | yes | yes | no |
@@ -84,6 +84,13 @@ Folders follow the project's access: everyone in the project sees its folders, v
 folder cannot be shared on its own. Folders only group artifacts, so deleting one deletes nothing:
 its artifacts move to the top of the project. An editor's agent can publish into a folder, and makes
 it when the project has no folder of that name. An archived project keeps its folders as they are.
+
+**Moving artifacts.** **Move…** on an artifact's review page puts it in a folder, or in another
+project. Its links, versions, comments and tags stay, and who can see it follows the new project. A
+share link stays too, unless the person who made it cannot see the new project: then it stops
+working until they can. Both projects must have the same owner, and whoever moves the artifact must
+be able to publish in the new one. An archived project takes no artifacts. An agent does the same
+with `move_artifacts`.
 
 An artifact can carry up to 20 tags, and a tag gathers artifacts across folders. Everyone who sees
 the project sees the tags, on the cards and on the review page, and can filter the project, a folder

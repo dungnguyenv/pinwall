@@ -10,7 +10,8 @@ import { makeSite } from './support/site.ts';
 /*
  * Folders inside a project, walked in a browser against a server of its own, so the walk does
  * not depend on the owner account web-shell.spec.ts sets up: make a folder, upload into it, move
- * an artifact out to the top, delete the folder, and find every artifact still there.
+ * an artifact out to the top, delete the folder, and find every artifact still there. Then move an
+ * artifact to a folder of another project, with its address and versions kept.
  */
 
 const PORT = Number(process.env.PINWALL_E2E_FOLDERS_PORT ?? 18088);
@@ -120,8 +121,8 @@ test('make a folder, upload into it, move an artifact out, delete it: nothing is
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
   await expect(breadcrumb.getByRole('link', { name: FOLDER })).toBeVisible();
   await page.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Move to folder…' }).click();
-  const move = page.getByRole('dialog', { name: 'Move to folder' });
+  await page.getByRole('menuitem', { name: 'Move…' }).click();
+  const move = page.getByRole('dialog', { name: 'Move artifact' });
   await expect(move.getByRole('radio', { name: FOLDER })).toBeChecked();
   await move.getByRole('radio', { name: 'Top of the project' }).check();
   await move.getByRole('button', { name: 'Move' }).click();
@@ -150,4 +151,55 @@ test('make a folder, upload into it, move an artifact out, delete it: nothing is
     ['E2E Site', null],
     ['Top page', null],
   ]);
+});
+
+test('move an artifact to a folder of another project: its address and versions stay', async ({
+  page,
+  context,
+}) => {
+  const [name = '', value = ''] = api.cookie.split('=');
+  await context.addCookies([{ name, value, url: ORIGIN }]);
+  const project = async (projectName: string) =>
+    (await api.call<{ id: string }>('POST', '/api/v1/projects', { name: projectName })).json.id;
+  const from = await project('Drafts');
+  const to = await project('Launch');
+  await api.call('POST', `/api/v1/projects/${to}/folders`, { name: 'Plans' });
+  await publishSite(
+    api,
+    { 'index.html': '<!doctype html><title>Roadmap</title><h1>Roadmap</h1>' },
+    { project_id: from },
+  );
+  const listed = await api.call<{ items: { id: string; current_version: { id: string } }[] }>(
+    'GET',
+    `/api/v1/artifacts?project_id=${from}`,
+  );
+  const [artifact] = listed.json.items;
+  if (artifact === undefined) throw new Error('Nothing was published');
+
+  await page.goto(`/a/${artifact.id}`);
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await expect(breadcrumb.getByRole('link', { name: 'Drafts' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Move…' }).click();
+  const move = page.getByRole('dialog', { name: 'Move artifact' });
+  await move.getByRole('combobox', { name: 'Project' }).click();
+  await page.getByRole('option', { name: 'Launch', exact: true }).click();
+  await move.getByRole('radio', { name: 'Plans' }).check();
+  expect(await violations(page)).toEqual([]);
+  await move.getByRole('button', { name: 'Move' }).click();
+  await expect(page.getByText('Moved to “Plans” in Launch')).toBeVisible();
+  await expect(breadcrumb.getByRole('link', { name: 'Launch' })).toBeVisible();
+  await expect(breadcrumb.getByRole('link', { name: 'Plans' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/a/${artifact.id}$`));
+
+  const after = await api.call<{
+    project_id: string;
+    folder: { name: string } | null;
+    current_version: { id: string };
+  }>('GET', `/api/v1/artifacts/${artifact.id}`);
+  expect(after.json).toMatchObject({
+    project_id: to,
+    folder: { name: 'Plans' },
+    current_version: { id: artifact.current_version.id },
+  });
 });

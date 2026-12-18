@@ -139,7 +139,7 @@ test('the menu lists its items in order, with Full screen and the shortcuts work
     'Copy raw link',
     'Full screen',
     'Keyboard shortcuts',
-    'Move to folder…',
+    'Move…',
     'Edit tags…',
     'Configure external action…',
     'Restore v1 as the current version',
@@ -207,7 +207,7 @@ test('a member who is not the publisher viewing the current version gets no vers
     'Copy raw link',
     'Full screen',
     'Keyboard shortcuts',
-    'Move to folder…',
+    'Move…',
     'Edit tags…',
     'Configure external action…',
   ]);

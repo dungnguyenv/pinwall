@@ -20,7 +20,7 @@ import { useMe } from '../../api/session.ts';
 import { mayExpose, useArtifactRights } from '../../api/spaces.ts';
 import { rawPath, refreshVersions, restoreVersion, reviewPath } from '../../api/versions.ts';
 import { useGoTo } from '../../lib/navigation.ts';
-import { MoveToFolderDialog } from '../../library/folders/move-dialog.tsx';
+import { MoveDialog } from '../../library/folders/move-dialog.tsx';
 import {
   Button,
   copyText,
@@ -60,7 +60,7 @@ export interface ReviewMenuProps {
 
 /**
  * More actions on the review screen: the page's links, full screen, the
- * keyboard shortcuts, moving the artifact to a folder of its project, editing
+ * keyboard shortcuts, moving the artifact to another project or folder, editing
  * its tags, and the version actions: restore the version on screen as the
  * current one, delete it, or delete the artifact. Moving, editing tags and
  * each version action show only when the person's rights allow them. Deleting asks first, with the warning about
@@ -223,9 +223,7 @@ export function ReviewMenu(p: ReviewMenuProps) {
           onOpenChange={(open) => setDeletingVersion((now) => (now ? { ...now, open } : now))}
         />
       ) : null}
-      {mayMove ? (
-        <MoveToFolderDialog artifact={artifact} open={moving} onOpenChange={setMoving} />
-      ) : null}
+      {mayMove ? <MoveDialog artifact={artifact} open={moving} onOpenChange={setMoving} /> : null}
       {mayDelete ? (
         <DeleteArtifactDialog
           artifact={artifact}

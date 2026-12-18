@@ -185,3 +185,18 @@ export function splitProjects(projects: readonly Project[]): { own: Project[]; s
     shared: projects.filter((project) => !isOwn(project)),
   };
 }
+
+/**
+ * The projects an artifact of `current` can be in, as the server decides it: in team mode any of
+ * them; in personal mode those with the same owner that the person may publish in. `current` is
+ * always one, first when `projects` lacks it (it is archived, say).
+ */
+export function moveTargets(current: Project, projects: readonly Project[]): Project[] {
+  const targets = projects.filter(
+    (project) =>
+      project.id === current.id ||
+      current.role === undefined ||
+      (project.role !== 'viewer' && project.owner?.id === current.owner?.id),
+  );
+  return targets.some((project) => project.id === current.id) ? targets : [current, ...targets];
+}
