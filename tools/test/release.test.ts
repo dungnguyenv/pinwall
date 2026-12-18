@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { describe, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
+  bumpVersion,
   checkVersions,
   imageTags,
   main,
@@ -228,6 +229,124 @@ describe('checkVersions', () => {
     const { version } = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
     expect(checkVersions(ROOT, version)).toEqual([]);
   });
+
+  test('for a pre-release, the install commands and examples keep the newest full release', async () => {
+    const root = await makeRepo('1.0.0');
+    bumpVersion(root, '1.1.0-beta.1');
+    expect(checkVersions(root, '1.1.0-beta.1')).toEqual([]);
+    // The packages and the chart are still held to the pre-release.
+    await write(join(root, 'apps/web/package.json'), { name: '@pinwall/web', version: '1.0.0' });
+    expect(checkVersions(root, '1.1.0-beta.1')).toEqual([
+      'apps/web/package.json: version is 1.0.0, but the tag is for 1.1.0-beta.1',
+    ]);
+  });
+
+  test('for a pre-release, an install command or example that names a pre-release is a problem', async () => {
+    const root = await makeRepo('1.0.0');
+    bumpVersion(root, '1.1.0-beta.1');
+    await write(
+      join(root, 'deploy/compose/docker-compose.yml'),
+      'services:\n  pinwall:\n    image: ghcr.io/dungnguyenv/pinwall:1.1.0-beta.1\n',
+    );
+    expect(checkVersions(root, '1.1.0-beta.1')).toEqual([
+      'deploy/compose/docker-compose.yml: image tag is 1.1.0-beta.1, a pre-release: it should name the newest full release',
+    ]);
+  });
+});
+
+describe('bumpVersion', () => {
+  /** Every file `bumpVersion` may write, by path, as it is now. */
+  async function snapshot(root: string): Promise<Record<string, string>> {
+    const files = [
+      'package.json',
+      'apps/server/package.json',
+      'apps/web/package.json',
+      'packages/shared/package.json',
+      'tools/package.json',
+      'deploy/helm/pinwall/Chart.yaml',
+      'deploy/helm/pinwall/values.yaml',
+      'README.md',
+      'deploy/helm/pinwall/README.md',
+      'deploy/compose/docker-compose.yml',
+      'deploy/compose/docker-compose.postgres-s3.yml',
+      'CHANGELOG.md',
+    ];
+    const texts = await Promise.all(files.map((file) => readFile(join(root, file), 'utf8')));
+    return Object.fromEntries(files.map((file, i) => [file, texts[i] ?? '']));
+  }
+
+  test('a full release sets every version that check reads, and nothing else', async () => {
+    const root = await makeRepo('1.0.0');
+    const before = await snapshot(root);
+
+    const written = bumpVersion(root, '1.1.0');
+
+    expect(checkVersions(root, '1.1.0')).toEqual([]);
+    const after = await snapshot(root);
+    const untouched = ['CHANGELOG.md', 'deploy/helm/pinwall/values.yaml'];
+    expect(written.sort()).toEqual(
+      Object.keys(before)
+        .filter((file) => !untouched.includes(file))
+        .sort(),
+    );
+    for (const file of Object.keys(before)) {
+      // Only the version changes: each file is otherwise as it was, byte for byte.
+      const expected = untouched.includes(file)
+        ? before[file]
+        : before[file]?.replaceAll('1.0.0', '1.1.0');
+      expect(after[file], file).toBe(expected);
+    }
+    // The placeholder in the chart's README stays a placeholder.
+    expect(after['deploy/helm/pinwall/README.md']).toContain('--version <new version>');
+  });
+
+  test('a pre-release leaves the install commands and examples on the full release', async () => {
+    const root = await makeRepo('1.0.0');
+    const written = bumpVersion(root, '1.1.0-beta.1');
+    expect(written).toEqual([
+      'package.json',
+      'apps/server/package.json',
+      'apps/web/package.json',
+      'packages/shared/package.json',
+      'tools/package.json',
+      'deploy/helm/pinwall/Chart.yaml',
+    ]);
+    expect(await readFile(join(root, 'README.md'), 'utf8')).toContain('--version 1.0.0 ');
+    expect(parse(await readFile(join(root, 'deploy/helm/pinwall/Chart.yaml'), 'utf8'))).toEqual(
+      expect.objectContaining({ version: '1.1.0-beta.1', appVersion: '1.1.0-beta.1' }),
+    );
+  });
+
+  test('a package.json keeps its layout', async () => {
+    const root = await makeRepo('1.0.0');
+    const text = '{\n  "name": "pinwall",\n  "version": "1.0.0",\n  "private": true\n}\n';
+    await write(join(root, 'package.json'), text);
+    bumpVersion(root, '1.0.1');
+    expect(await readFile(join(root, 'package.json'), 'utf8')).toBe(text.replace('1.0.0', '1.0.1'));
+  });
+
+  test('a problem in one file leaves every file as it was', async () => {
+    const root = await makeRepo('1.0.0');
+    await write(join(root, 'tools/package.json'), { name: '@pinwall/tools' });
+    const before = await snapshot(root);
+    expect(() => bumpVersion(root, '1.1.0')).toThrow('tools/package.json has no "version" to set');
+    expect(await snapshot(root)).toEqual(before);
+  });
+
+  test('a package.json whose first "version" is not its own is refused', async () => {
+    const root = await makeRepo('1.0.0');
+    await write(
+      join(root, 'apps/web/package.json'),
+      '{"engines": {"version": "24"}, "version": "1.0.0"}',
+    );
+    expect(() => bumpVersion(root, '1.1.0')).toThrow(
+      `apps/web/package.json: its first "version" is not the package's own`,
+    );
+  });
+
+  test.each(['v1.1.0', '1.1', '1.1.0+build'])('%j is refused as a version', async (version) => {
+    expect(() => bumpVersion(ROOT, version)).toThrow('not a release version');
+  });
 });
 
 describe('imageTags', () => {
@@ -307,6 +426,44 @@ describe('releaseNotes', () => {
     expect(() => releaseNotes(changelog, '1.1.0', { digest: DIGEST })).toThrow(
       'no "## 1.1.0" section',
     );
+  });
+
+  const WITH_UNRELEASED = `# Changelog\n\n## Unreleased\n\n### Added\n\n- Coming soon.\n\n${CHANGELOG.slice(CHANGELOG.indexOf('## 1.1.0-rc.1'))}`;
+
+  test('a pre-release without a section of its own takes the Unreleased section', () => {
+    const notes = releaseNotes(WITH_UNRELEASED, '1.1.0-beta.1', { digest: DIGEST });
+    expect(notes).toContain('### Added\n\n- Coming soon.\n');
+    expect(notes).not.toContain('Something not released yet');
+    expect(notes).not.toContain('The first entry');
+  });
+
+  test("a pre-release's own section comes before the Unreleased section", () => {
+    const notes = releaseNotes(WITH_UNRELEASED, '1.1.0-rc.1', { digest: DIGEST });
+    expect(notes).toContain('- Something not released yet.\n');
+    expect(notes).not.toContain('Coming soon');
+  });
+
+  test('a pre-release says what it is, first; a full release does not', () => {
+    const notes = releaseNotes(WITH_UNRELEASED, '1.1.0-beta.1', { digest: DIGEST });
+    expect(notes.startsWith('**A pre-release of Pinwall 1.1.0**, for trying what is coming.')).toBe(
+      true,
+    );
+    expect(releaseNotes(CHANGELOG, '1.0.0', { digest: DIGEST })).not.toContain('pre-release');
+  });
+
+  test('a full release never takes the Unreleased section', () => {
+    expect(() => releaseNotes(WITH_UNRELEASED, '1.2.0', { digest: DIGEST })).toThrow(
+      'CHANGELOG.md has no "## 1.2.0" section',
+    );
+  });
+
+  test('a pre-release with neither section, or an empty Unreleased section, throws', () => {
+    expect(() => releaseNotes(CHANGELOG, '1.2.0-beta.1', { digest: DIGEST })).toThrow(
+      'CHANGELOG.md has no "## 1.2.0-beta.1" or "## Unreleased" section',
+    );
+    expect(() =>
+      releaseNotes('## Unreleased\n\n## 1.0.0\n\n- Entry.\n', '1.1.0-beta.1', { digest: DIGEST }),
+    ).toThrow('The "## Unreleased" section of CHANGELOG.md is empty');
   });
 
   test.each(['v1.0.0', '1.0', '1.0.0+build', '1.0.0|0.9.0'])(
@@ -541,8 +698,38 @@ describe('the command line', () => {
     );
   });
 
+  test('check passes a pre-release on the Unreleased section, with the docs on the full release', async () => {
+    const root = await makeRepo('1.0.0');
+    await write(join(root, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\n- Coming.\n');
+    bumpVersion(root, '1.1.0-beta.1');
+    expect(runMain(['check', 'v1.1.0-beta.1'], root)).toMatchObject({ code: 0, err: '' });
+  });
+
+  test('bump sets the versions and says what is left to do', async () => {
+    const root = await makeRepo('1.0.0');
+    const full = runMain(['bump', '1.1.0'], root);
+    expect(full).toMatchObject({ code: 0, err: '' });
+    expect(full.out).toContain('tools/package.json: 1.1.0');
+    expect(full.out).toContain('a "## 1.1.0" section of CHANGELOG.md');
+    expect(checkVersions(root, '1.1.0')).toEqual([]);
+
+    const pre = runMain(['bump', 'v1.2.0-beta.1'], root);
+    expect(pre).toMatchObject({ code: 0, err: '' });
+    expect(pre.out).toContain('"## Unreleased" section; then tag v1.2.0-beta.1');
+    expect(checkVersions(root, '1.2.0-beta.1')).toEqual([]);
+  });
+
+  test('bump fails on a version that is not a release version', async () => {
+    const result = runMain(['bump', '1.1'], await makeRepo('1.0.0'));
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('"1.1" is not a release version');
+  });
+
   test.each([
     [[]],
+    [['bump']],
+    [['bump', '1.1.0', 'extra']],
+    [['bump', '1.1.0', '--out', 'x']],
     [['check']],
     [['check', 'v1.0.0', 'extra']],
     [['notes', 'v1.0.0', DIGEST]],
