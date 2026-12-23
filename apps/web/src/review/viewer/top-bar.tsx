@@ -57,6 +57,7 @@ export interface TopBarProps {
   onComments(): void;
   onFullScreen(): void;
   onShortcuts(): void;
+  onPersonalStorage?: () => void;
 }
 
 /**
@@ -278,6 +279,7 @@ export function TopBar(p: TopBarProps) {
           onFullScreen={p.onFullScreen}
           onShortcuts={p.onShortcuts}
           onEditTags={() => setEditingTags(true)}
+          onPersonalStorage={p.onPersonalStorage}
           extra={
             p.phone ? (
               <>
@@ -326,7 +328,7 @@ export function TopBar(p: TopBarProps) {
         {mayEditTags ? (
           <EditTagsDialog artifact={p.artifact} open={editingTags} onOpenChange={setEditingTags} />
         ) : null}
-        {canManageVersions ? (
+        {canManageVersions && managingVersions ? (
           <ManageVersionsDialog
             artifact={p.artifact}
             shown={p.shown}

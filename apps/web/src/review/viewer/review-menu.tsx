@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
+  Database,
   Ellipsis,
   ExternalLink,
   FolderInput,
@@ -54,6 +55,8 @@ export interface ReviewMenuProps {
   onShortcuts(): void;
   /** Opens the tag editor, which the bar holds since its tags open it too. */
   onEditTags?(): void;
+  /** Opens the personal storage dialog when this artifact has saved data, active access, or requested it. */
+  onPersonalStorage?(): void;
   /** Items for the phone layout, whose bar has no room for them: Compare and Share. */
   extra?: ReactNode;
 }
@@ -164,6 +167,11 @@ export function ReviewMenu(p: ReviewMenuProps) {
           <MenuItem icon={<Keyboard />} shortcut={keysOf('shortcuts')} onSelect={p.onShortcuts}>
             {t('web.shortcuts.title')}
           </MenuItem>
+          {p.onPersonalStorage ? (
+            <MenuItem icon={<Database />} onSelect={p.onPersonalStorage}>
+              {t('web.personalStorage.menuItem')}
+            </MenuItem>
+          ) : null}
           {mayMove || mayRestore || mayDeleteVersion || mayDelete ? <MenuSeparator /> : null}
           {mayMove ? (
             <MenuItem icon={<FolderInput />} onSelect={() => setMoving(true)}>

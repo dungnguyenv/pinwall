@@ -95,6 +95,10 @@ export const qk = {
   shareLinks: (id: string) => ['share-links', id] as const,
   shareInfo: (token: string) => ['share', 'info', token] as const,
   savedShares: ['saved-shares'] as const,
+  /** The signed-in person's personal storage consent and usage for one artifact. */
+  personalStorageStatus: (id: string) => ['personal-storage', 'status', id] as const,
+  /** The signed-in person's personal storage summary across all artifacts (Settings). */
+  myPersonalStorage: ['personal-storage', 'me'] as const,
   /** The files that changed between two versions; `null` while a side is not chosen. */
   diff: (id: string, from: number | null, to: number | null) => ['diff', id, from, to] as const,
   /** The unified diff of one text file between two versions. */
@@ -116,5 +120,6 @@ export const qk = {
       ['threads', 'artifact', id],
       ['share-links', id],
       ['diff', id],
+      ['personal-storage', 'status', id],
     ] as const,
 };

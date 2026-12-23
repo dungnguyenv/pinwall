@@ -19,6 +19,7 @@ import {
 import { SCAN_MAX_BYTES } from './metadata.ts';
 import { isHtmlType, isMarkdownType, isPdfType } from './mime.ts';
 import { renderPdfViewerPage } from './pdf-page.ts';
+import { renderStorageSdkScript, storageHandshakeProof } from './storage-sdk.ts';
 
 /** Single-domain mode: content runs in an opaque origin, never the app's (no allow-same-origin). */
 export const CONTENT_SANDBOX_CSP =
@@ -131,7 +132,7 @@ export function serveContent(
     const segments = decodePath(rawPath);
     if (segments === null) return contentErrorResponse(c, 'not_found', framed);
     if (segments[0] === RESERVED_DIR) {
-      return reservedAsset(c, hooks, segments.slice(1).join('/'), framed);
+      return reservedAsset(c, hooks, segments.slice(1).join('/'), resolved);
     }
 
     const path = segments.join('/');
@@ -317,12 +318,29 @@ function findReservedAsset(hooks: ContentHooks, name: string): ReservedAsset | u
   return Object.hasOwn(folders, folder) ? folders[folder]?.(name.slice(slash + 1)) : undefined;
 }
 
-function reservedAsset(
+async function reservedAsset(
   c: Context<AppEnv>,
   hooks: ContentHooks,
   name: string,
-  framedOnly: boolean,
-): Response {
+  resolved: ResolvedGrant,
+): Promise<Response> {
+  const framedOnly = resolved.framedOnly === true;
+  if (name === 'storage.js') {
+    const proof = await storageProofForGrant(c.var.deps, resolved);
+    const body = renderStorageSdkScript(proof);
+    return reply(
+      c,
+      200,
+      {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Content-Length': String(body.length),
+        // Never cache a grant-specific handshake proof across grants or reloads.
+        'Cache-Control': 'no-store, no-transform',
+      },
+      body,
+      framedOnly,
+    );
+  }
   const asset = findReservedAsset(hooks, name);
   if (asset === undefined) return contentErrorResponse(c, 'not_found', framedOnly);
   const body = asset.body();
@@ -333,6 +351,39 @@ function reservedAsset(
     body,
     framedOnly,
   );
+}
+
+/**
+ * Returns the grant-bound handshake proof only when `resolved` is an authenticated review grant
+ * for the current version of an HTML artifact; null for raw, share links, non-HTML or old versions.
+ */
+async function storageProofForGrant(
+  deps: AppDeps,
+  resolved: ResolvedGrant,
+): Promise<string | null> {
+  const { grant, version } = resolved;
+  const { secretKey } = deps.config;
+  if (
+    secretKey === null ||
+    grant.mode !== 'review' ||
+    grant.user_id === null ||
+    grant.share_link_id !== null
+  ) {
+    return null;
+  }
+  const artifact = await deps.db.db
+    .selectFrom('artifacts')
+    .select(['kind', 'current_version_id'])
+    .where('id', '=', version.artifact_id)
+    .executeTakeFirst();
+  if (
+    artifact === undefined ||
+    artifact.kind !== 'html' ||
+    artifact.current_version_id !== version.id
+  ) {
+    return null;
+  }
+  return storageHandshakeProof(secretKey, grant.token);
 }
 
 /**

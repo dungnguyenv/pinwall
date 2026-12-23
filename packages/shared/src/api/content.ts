@@ -15,6 +15,11 @@ export const ContentGrant = z.object({
   mode: ContentMode,
   expires_at: Timestamp,
   isolation: z.enum(['single-domain', 'content-domain']),
+  /**
+   * Grant-bound handshake proof for `window.pinwall.storage`. Issued only for authenticated
+   * review grants of the current version of an HTML artifact.
+   */
+  storage_proof: z.string().optional(),
 });
 export type ContentGrant = z.infer<typeof ContentGrant>;
 

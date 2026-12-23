@@ -1,5 +1,6 @@
 import { Parser } from 'htmlparser2';
 import type { HtmlTransform } from './hooks.ts';
+import { hasStorageOptInMeta, storageSdkTag } from './storage-sdk.ts';
 
 /**
  * The annotator's script element, verbatim (roadmap, Security model). `baseUrl` is a grant's base
@@ -130,13 +131,19 @@ export function injectionOffset(html: Buffer): number | null {
 /**
  * The review grants' HTML transform: splices `annotatorTag(baseUrl)` in at `injectionOffset`,
  * every other byte as stored; a document it leaves alone comes back as the same buffer.
+ * Authenticated review grants whose HTML head opts into personal storage via
+ * `<meta name="pinwall-storage" content="1">` also receive the isolated `storageSdkTag(baseUrl)`.
  */
-export const injectAnnotator: HtmlTransform = (html, { baseUrl }) => {
+export const injectAnnotator: HtmlTransform = (html, { grant, baseUrl }) => {
   const at = injectionOffset(html);
   if (at === null) return html;
-  return Buffer.concat([
-    html.subarray(0, at),
-    Buffer.from(annotatorTag(baseUrl)),
-    html.subarray(at),
-  ]);
+  const includeStorage =
+    grant.mode === 'review' &&
+    grant.user_id !== null &&
+    grant.share_link_id === null &&
+    hasStorageOptInMeta(html);
+  const injected = includeStorage
+    ? `${annotatorTag(baseUrl)}${storageSdkTag(baseUrl)}`
+    : annotatorTag(baseUrl);
+  return Buffer.concat([html.subarray(0, at), Buffer.from(injected), html.subarray(at)]);
 };

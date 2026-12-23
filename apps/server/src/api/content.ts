@@ -9,6 +9,7 @@ import { contentUrl, createGrant } from '../content/grants.ts';
 import { hasRasterSignature, isRasterImage, RASTER_SIGNATURE_BYTES } from '../content/mime.ts';
 import { THUMBNAIL_CSP } from '../content/raw-links.ts';
 import { noneMatch } from '../content/serve.ts';
+import { storageHandshakeProof } from '../content/storage-sdk.ts';
 import type { VersionFileRow } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
 import { getArtifact, recordView } from '../domain/artifacts.ts';
@@ -151,11 +152,19 @@ export function registerContentRoutes(api: OpenAPIHono<AppEnv>): void {
     const version = await getVersionByNumber(deps.db.db, artifact, n);
     const grant = await createGrant(deps, { versionId: version.id, mode, user });
     if (mode === 'review') await recordView(deps, user.id, artifact.id);
+    const includeStorageProof =
+      mode === 'review' &&
+      artifact.kind === 'html' &&
+      artifact.current_version_id === version.id &&
+      deps.config.secretKey !== null;
     const body: ContentGrant = {
       url: contentUrl(deps.config, grant.token),
       mode,
       expires_at: grant.expires_at,
       isolation: deps.config.isolation.mode,
+      ...(includeStorageProof && deps.config.secretKey !== null
+        ? { storage_proof: storageHandshakeProof(deps.config.secretKey, grant.token) }
+        : {}),
     };
     return c.json(body, 200, noStore);
   });

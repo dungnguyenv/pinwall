@@ -48,6 +48,11 @@ const TokensPage = lazy(() =>
 const UsagePage = lazy(() =>
   import('../pages/settings/usage-page.tsx').then((m) => ({ default: m.UsagePage })),
 );
+const PersonalStoragePage = lazy(() =>
+  import('../pages/settings/personal-storage-page.tsx').then((m) => ({
+    default: m.PersonalStoragePage,
+  })),
+);
 const SignInPage = lazy(() =>
   import('../pages/auth/sign-in-page.tsx').then((m) => ({ default: m.SignInPage })),
 );
@@ -159,6 +164,7 @@ export function buildRoutes(): RouteObject[] {
               ),
             },
             { path: 'tokens', element: <TokensPage /> },
+            { path: 'storage', element: <PersonalStoragePage /> },
             // Without a quota to show, the page sends people back to the profile.
             { path: 'usage', element: <UsagePage /> },
           ],

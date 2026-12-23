@@ -157,6 +157,22 @@ export function serveReview(
       return HttpResponse.json(fx.grant({ url: grantUrl(n) }));
     }),
     http.get(`${API}/artifacts/art_1/comments`, () => HttpResponse.json(fx.page(state.threads))),
+    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
+      HttpResponse.json({
+        artifact_id: 'art_1',
+        supported: state.artifact.kind === 'html',
+        current_version_id: state.artifact.current_version?.id ?? null,
+        current_version_number: state.artifact.current_version?.number ?? null,
+        granted_version_id: null,
+        granted_version_number: null,
+        granted_for_current: false,
+        entry_count: 0,
+        used_bytes: 0,
+        max_bytes: 5 * 1024 * 1024,
+        max_keys: 1000,
+        max_value_bytes: 256 * 1024,
+      }),
+    ),
     http.post(`${API}/artifacts/art_1/comments`, async ({ request }) => {
       const body = (await request.json()) as { body: string; anchor: Anchor; version_id?: string };
       state.created.push(body);

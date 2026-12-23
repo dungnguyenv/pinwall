@@ -55,6 +55,7 @@ export function SettingsLayout() {
               <SettingsLink to="/settings/security">{t('web.settings.security')}</SettingsLink>
             ) : null}
             <SettingsLink to="/settings/tokens">{t('web.settings.tokens')}</SettingsLink>
+            <SettingsLink to="/settings/storage">{t('web.settings.personalStorage')}</SettingsLink>
             {me?.usage ? (
               <SettingsLink to="/settings/usage">{t('web.settings.usage')}</SettingsLink>
             ) : null}
