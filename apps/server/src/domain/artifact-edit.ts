@@ -1,4 +1,4 @@
-import { type ExternalAction, isWebhookAction } from '@pinwall/shared';
+import { type ExternalAction, type ExternalLinkAction, isWebhookAction } from '@pinwall/shared';
 import type { Updateable } from 'kysely';
 import type { ArtifactRow, ArtifactsTable } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
@@ -30,6 +30,9 @@ import { assertCan, holdRoleIn, type Scope, seesAll, whereVisible } from './spac
  *
  * `externalAction` is a link, or a webhook that is configured and in scope for the artifact's
  * project (400 with `details.field` `external_action`, one message for unknown and out of scope).
+ *
+ * `externalLinks` replaces the whole list of links beside the action; an empty one clears it. The
+ * action and the links are independent: changing one never touches the other.
  */
 export async function updateArtifact(
   deps: AppDeps,
@@ -41,6 +44,7 @@ export async function updateArtifact(
     tags?: readonly string[];
     folderId?: string | null;
     externalAction?: ExternalAction | null;
+    externalLinks?: readonly ExternalLinkAction[];
   },
 ): Promise<ArtifactRow> {
   const { db, dialect } = deps.db;
@@ -73,6 +77,10 @@ export async function updateArtifact(
       }
       const stored = p.externalAction === null ? null : JSON.stringify(p.externalAction);
       if (stored !== current.external_action) patch.external_action = stored;
+    }
+    if (p.externalLinks !== undefined) {
+      const stored = p.externalLinks.length === 0 ? null : JSON.stringify(p.externalLinks);
+      if (stored !== current.external_links) patch.external_links = stored;
     }
 
     if (p.projectId !== undefined && p.projectId !== current.project_id) {
