@@ -111,6 +111,10 @@ The page shows one list: the link in `external_action`, if it is a link, then `e
   cut with "…".
 - Below the `lg` width the Links button shows only its icon, with "Links" for screen readers, as
   Compare does. The bar is already tight there. **(builder's call)**
+- Beside a webhook button, the bar below `lg` has no room for two labels: measured, the page scrolled
+  sideways by up to 182 px. There even a single link goes in the Links menu, and the webhook button
+  shows only its icon, with its label in a tooltip and in the confirmation. **(builder's call, added
+  while building)**
 - On a phone, the links are items of the ⋯ menu, in the place the action has now (after the raw page
   and copy items), followed by the webhook. No submenu. The menu already scrolls when it is taller
   than the screen.
