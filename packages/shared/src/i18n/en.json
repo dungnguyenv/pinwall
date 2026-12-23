@@ -771,6 +771,7 @@
   "web.savedShares.removeNamed": "Remove saved link for {{name}}",
   "web.savedShares.removed": "Saved link removed",
   "web.savedShares.more": "Show more",
+  "web.links.title": "Links",
   "web.externalAction.item": "Configure external action…",
   "web.externalAction.title": "External action",
   "web.externalAction.description": "Add a button for people who can view the artifact in Pinwall. It opens a URL or, where webhooks are set up, sends the artifact to one.",

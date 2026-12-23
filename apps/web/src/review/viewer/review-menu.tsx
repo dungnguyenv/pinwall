@@ -54,7 +54,7 @@ export interface ReviewMenuProps {
   onShortcuts(): void;
   /** Opens the tag editor, which the bar holds since its tags open it too. */
   onEditTags?(): void;
-  /** Items for the phone layout, whose bar has no room for them: Compare and Share. */
+  /** Items for the phone layout, whose bar has no room for them: links, the webhook, Compare and Share. */
   extra?: ReactNode;
 }
 

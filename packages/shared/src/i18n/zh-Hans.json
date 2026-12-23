@@ -829,6 +829,7 @@
   "web.savedShares.removeNamed": "移除 {{name}} 的已保存链接",
   "web.savedShares.removed": "已移除保存的链接",
   "web.savedShares.more": "显示更多",
+  "web.links.title": "链接",
   "web.externalAction.item": "配置外部操作…",
   "web.externalAction.title": "外部操作",
   "web.externalAction.description": "添加一个按钮，让可以在 Pinwall 中查看此作品的人使用。按钮可以打开指定网址，也可以在已设置 Webhook 的情况下将作品发送到其中一个 Webhook。",

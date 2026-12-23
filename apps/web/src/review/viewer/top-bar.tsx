@@ -1,6 +1,6 @@
 import { isWebhookAction } from '@pinwall/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink, GitCompareArrows, Send, Share } from 'lucide-react';
+import { ChevronRight, GitCompareArrows, Send, Share } from 'lucide-react';
 import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -15,8 +15,10 @@ import { EditTagsDialog } from '../../library/tags/edit-tags-dialog.tsx';
 import { Button, cn, MenuItem, Skeleton, Tooltip } from '../../ui/index.ts';
 import type { Device } from '../frame/device.ts';
 import { ShareDialog } from '../share/share-dialog.tsx';
+import { shownLinks } from './artifact-links.ts';
 import { CommentModeToggle, CommentsToggle } from './comment-toggles.tsx';
 import { DevicePicker } from './device-picker.tsx';
+import { LinkItems, LinksControl } from './links-menu.tsx';
 import { ReviewMenu } from './review-menu.tsx';
 import { TagsControl } from './tags-control.tsx';
 import { VersionSwitcher } from './version-switcher.tsx';
@@ -160,10 +162,10 @@ function WebhookButton({
 
 /**
  * The review screen's slim bar. Left: where the artifact lives and its name,
- * then the version and the tags. Right: screen sizes, Compare, comment mode,
- * comments, Share and More actions. On a phone it keeps the name, the version,
- * the tags, comment mode, comments and the menu, which takes Compare and
- * Share. The tags and the menu both open the tag editor, for whoever may
+ * then the version and the tags. Right: the artifact's links and webhook button,
+ * screen sizes, Compare, comment mode, comments, Share and More actions. On a
+ * phone it keeps the name, the version, the tags, comment mode, comments and the
+ * menu, which takes the links, the webhook, Compare and Share. The tags and the menu both open the tag editor, for whoever may
  * change the artifact.
  */
 export function TopBar(p: TopBarProps) {
@@ -173,7 +175,9 @@ export function TopBar(p: TopBarProps) {
   // The version the webhook action was pressed on; the confirmation keeps it if the review moves on.
   const [sendingVersion, setSendingVersion] = useState<VersionSummary | null>(null);
   const mayEditTags = useArtifactRights(p.artifact).editArtifact;
+  const links = shownLinks(p.artifact);
   const action = p.artifact.external_action;
+  const webhook = action !== undefined && isWebhookAction(action) ? action : null;
   // The versions read so far; a next page means there are more than the first page holds.
   const versionCount = p.versions.hasNextPage
     ? Math.max(p.versionList.length, 2)
@@ -201,23 +205,11 @@ export function TopBar(p: TopBarProps) {
           onEdit={() => setEditingTags(true)}
         />
         <div className="min-w-2 flex-1" />
-        {!p.phone && action !== undefined && !isWebhookAction(action) ? (
-          <Button
-            asChild
-            variant="secondary"
-            size="sm"
-            leadingIcon={<ExternalLink />}
-            className="max-w-36"
-          >
-            <a href={action.url} target="_blank" rel="noopener noreferrer">
-              <span className="truncate">{action.label}</span>
-            </a>
-          </Button>
-        ) : null}
-        {!p.phone && action !== undefined && isWebhookAction(action) ? (
+        {p.phone ? null : <LinksControl links={links} />}
+        {!p.phone && webhook !== null ? (
           <WebhookButton
-            label={action.label}
-            available={action.available}
+            label={webhook.label}
+            available={webhook.available}
             disabled={p.shownVersion === null}
             onPress={() => setSendingVersion(p.shownVersion)}
           />
@@ -271,19 +263,14 @@ export function TopBar(p: TopBarProps) {
           extra={
             p.phone ? (
               <>
-                {action === undefined ? null : isWebhookAction(action) ? (
+                <LinkItems links={links} />
+                {webhook === null ? null : (
                   <MenuItem
                     icon={<Send />}
-                    disabled={!action.available || p.shownVersion === null}
+                    disabled={!webhook.available || p.shownVersion === null}
                     onSelect={() => setSendingVersion(p.shownVersion)}
                   >
-                    {action.label}
-                  </MenuItem>
-                ) : (
-                  <MenuItem asChild icon={<ExternalLink />}>
-                    <a href={action.url} target="_blank" rel="noopener noreferrer">
-                      {action.label}
-                    </a>
+                    {webhook.label}
                   </MenuItem>
                 )}
                 <MenuItem asChild icon={<GitCompareArrows />}>
