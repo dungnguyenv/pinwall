@@ -11,6 +11,7 @@ import { libraryTools } from './tools/library.ts';
 import { moveTools } from './tools/move.ts';
 import { publishTools } from './tools/publish.ts';
 import { reviewTools } from './tools/review.ts';
+import { versionTools } from './tools/versions.ts';
 
 /** What every tool of one `/mcp` request acts with: the caller, resolved before the server exists. */
 export interface ToolContext {
@@ -40,6 +41,8 @@ export const TOOL_NAMES = [
   'create_share_link',
   'list_share_links',
   'revoke_share_link',
+  'preview_version_cleanup',
+  'prune_versions',
 ] as const;
 
 /** Sent to the client at `initialize`; agents read it before choosing a tool. */
@@ -64,6 +67,7 @@ const TOOL_MODULES: readonly ToolModule[] = [
   moveTools,
   publishTools,
   reviewTools,
+  versionTools,
 ];
 
 /**

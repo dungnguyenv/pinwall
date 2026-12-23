@@ -165,3 +165,113 @@ export type UpdateArtifactRequest = z.infer<typeof UpdateArtifactRequest>;
 /** Restores on top of the version the caller saw, so a newer one is not overwritten unseen. */
 export const RestoreRequest = z.object({ expected_version_id: z.string() });
 export type RestoreRequest = z.infer<typeof RestoreRequest>;
+
+/** Most historical versions one cleanup batch targets. */
+export const VERSION_CLEANUP_MAX_TARGETS = 100;
+/** Most recent surviving versions `keep_recent` may retain. */
+export const VERSION_CLEANUP_KEEP_MAX = 500;
+
+/** Why a version is kept out of a cleanup batch. */
+export const VersionCleanupProtectReason = z.enum([
+  'current',
+  'forbidden',
+  'open_comments',
+  'pinned_shares',
+]);
+export type VersionCleanupProtectReason = z.infer<typeof VersionCleanupProtectReason>;
+
+/** One historical version selected for deletion in a cleanup preview. */
+export const VersionCleanupTarget = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  title: z.string().nullable(),
+  created_at: Timestamp,
+  file_count: z.number().int(),
+  total_bytes: z.number().int(),
+  open_thread_count: z.number().int(),
+  resolved_thread_count: z.number().int(),
+  active_pinned_share_count: z.number().int(),
+  total_pinned_share_count: z.number().int(),
+  publisher: VersionPublisher.nullable(),
+});
+export type VersionCleanupTarget = z.infer<typeof VersionCleanupTarget>;
+
+/** One version excluded from a cleanup preview and every reason why. */
+export const VersionCleanupProtected = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  title: z.string().nullable(),
+  created_at: Timestamp,
+  reasons: z.array(VersionCleanupProtectReason),
+  open_thread_count: z.number().int(),
+  active_pinned_share_count: z.number().int(),
+});
+export type VersionCleanupProtected = z.infer<typeof VersionCleanupProtected>;
+
+/** What deleting the previewed targets would remove and reclaim. */
+export const VersionCleanupImpact = z.object({
+  version_count: z.number().int(),
+  quota_bytes: z.number().int(),
+  unique_blob_bytes: z.number().int(),
+  open_thread_count: z.number().int(),
+  total_thread_count: z.number().int(),
+  active_pinned_share_count: z.number().int(),
+  total_pinned_share_count: z.number().int(),
+});
+export type VersionCleanupImpact = z.infer<typeof VersionCleanupImpact>;
+
+/** Read-only preview request: either explicit version numbers or `keep_recent`. */
+export const VersionCleanupPreviewRequest = z
+  .object({
+    numbers: z.array(z.number().int().min(1)).min(1).max(VERSION_CLEANUP_MAX_TARGETS).optional(),
+    keep_recent: z.number().int().min(1).max(VERSION_CLEANUP_KEEP_MAX).optional(),
+    allow_open_comments: z.boolean().default(false),
+    allow_pinned_shares: z.boolean().default(false),
+    limit: z.number().int().min(1).max(VERSION_CLEANUP_MAX_TARGETS).default(50),
+    cursor: z.string().min(1).max(1000).optional(),
+  })
+  .superRefine((body, ctx) => {
+    const hasNumbers = body.numbers !== undefined;
+    const hasKeep = body.keep_recent !== undefined;
+    if (hasNumbers === hasKeep) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['numbers'],
+        message: 'Provide either numbers or keep_recent, not both.',
+      });
+    }
+  });
+export type VersionCleanupPreviewRequest = z.infer<typeof VersionCleanupPreviewRequest>;
+
+/** Read-only preview of deleting historical versions, bound by `confirmation_token`. */
+export const VersionCleanupPreview = z.object({
+  artifact_id: z.string(),
+  current_version_id: z.string(),
+  current_version_number: z.number().int(),
+  total_versions: z.number().int(),
+  targets: z.array(VersionCleanupTarget),
+  protected: z.array(VersionCleanupProtected),
+  impact: VersionCleanupImpact,
+  next_cursor: z.string().nullable(),
+  confirmation_token: z.string(),
+});
+export type VersionCleanupPreview = z.infer<typeof VersionCleanupPreview>;
+
+/** Bulk deletion request: must match the preview's targets, flags and `confirmation_token`. */
+export const VersionCleanupExecuteRequest = z.object({
+  numbers: z.array(z.number().int().min(1)).min(1).max(VERSION_CLEANUP_MAX_TARGETS),
+  allow_open_comments: z.boolean().default(false),
+  allow_pinned_shares: z.boolean().default(false),
+  confirmation_token: z.string().min(1).max(200),
+});
+export type VersionCleanupExecuteRequest = z.infer<typeof VersionCleanupExecuteRequest>;
+
+/** Summary of a completed bulk version deletion. */
+export const VersionCleanupExecuteResult = z.object({
+  deleted_numbers: z.array(z.number().int()),
+  deleted_count: z.number().int(),
+  quota_bytes_freed: z.number().int(),
+  open_thread_count: z.number().int(),
+  active_pinned_share_count: z.number().int(),
+});
+export type VersionCleanupExecuteResult = z.infer<typeof VersionCleanupExecuteResult>;

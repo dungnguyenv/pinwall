@@ -302,7 +302,7 @@ async function isOnlyVersion(db: Db, artifactId: string, versionId: string): Pro
  * Refuses unless `canDelete`, with the viewer's role in the project: 403 with the 1.0 message in
  * team mode, with reason `role` in personal mode.
  */
-async function assertCanDelete(
+export async function assertCanDelete(
   db: Db,
   scope: Scope,
   auth: AuthContext,
@@ -342,18 +342,24 @@ async function readSuccessor(
   return { versionId: next.id, text: await extractVersionText(deps, next.id) };
 }
 
-/** The versions a deletion covers: one, or all of an artifact's. */
-type DeletionTarget = { versionId: string } | { artifactId: string };
+/** The versions a deletion covers: one, a set of ids, or all of an artifact's. */
+export type DeletionTarget =
+  | { versionId: string }
+  | { versionIds: readonly string[] }
+  | { artifactId: string };
 
 function versionIdsIn(trx: Transaction<Database>, target: DeletionTarget) {
   const versions = trx.selectFrom('versions').select('id');
-  return 'versionId' in target
-    ? versions.where('id', '=', target.versionId)
-    : versions.where('artifact_id', '=', target.artifactId);
+  if ('versionId' in target) return versions.where('id', '=', target.versionId);
+  if ('versionIds' in target) return versions.where('id', 'in', [...target.versionIds]);
+  return versions.where('artifact_id', '=', target.artifactId);
 }
 
 /** Every blob the versions in `target` use, once each. */
-async function blobsOf(trx: Transaction<Database>, target: DeletionTarget): Promise<string[]> {
+export async function blobsOf(
+  trx: Transaction<Database>,
+  target: DeletionTarget,
+): Promise<string[]> {
   const rows = await trx
     .selectFrom('version_files')
     .select('sha256')
@@ -369,7 +375,7 @@ async function blobsOf(trx: Transaction<Database>, target: DeletionTarget): Prom
  * go in token order, as every grant ending inserts them, so a revocation ending some of the same
  * grants takes turns with this deletion instead of deadlocking.
  */
-async function grantTombstones(
+export async function grantTombstones(
   trx: Transaction<Database>,
   target: DeletionTarget,
   now: number,
@@ -388,7 +394,7 @@ async function grantTombstones(
   }));
 }
 
-function shareLinkTombstone(link: { token_hash: string }): NewTombstone {
+export function shareLinkTombstone(link: { token_hash: string }): NewTombstone {
   return { kind: 'share_link', key: link.token_hash, expiresAt: null };
 }
 
@@ -422,7 +428,7 @@ async function removeArtifact(
  * storage failure here is logged rather than failing the request: the blobs keep their rows,
  * and the blob sweep removes them later.
  */
-async function releaseBlobs(deps: AppDeps, shas: readonly string[]): Promise<void> {
+export async function releaseBlobs(deps: AppDeps, shas: readonly string[]): Promise<void> {
   try {
     await collectBlobs(deps, shas);
   } catch (err) {
