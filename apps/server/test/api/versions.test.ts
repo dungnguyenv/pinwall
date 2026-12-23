@@ -1,5 +1,6 @@
 import { VersionFileList, VersionList, VersionSummary } from '@pinwall/shared';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { identityFromClaims } from '../../src/auth/oidc/identity.ts';
 import type { UserRow } from '../../src/db/schema.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
 import { t } from '../../src/lib/i18n.ts';
@@ -181,6 +182,29 @@ describe.each(dialects)('versions over REST on %s', (dialect) => {
 
     await ctx.deps.db.db.deleteFrom('users').where('id', '=', unnamed.user.id).execute();
     expect(await publishers()).toEqual([[null, null], mine]);
+  });
+
+  test('a publisher whose stored name is their email or subject has no name', async () => {
+    const { artifact } = await history(['one']);
+    // Sign-in stores these as the name when the provider sends no real one.
+    const claims = [
+      { sub: 's-1', email: 'An@Example.test' },
+      { sub: 's-2', email: 'binh@example.test', preferred_username: 'Binh@corp.example' },
+      { sub: 's-3' },
+    ];
+    for (const claim of claims) {
+      const { name, email, subject } = identityFromClaims(claim, undefined);
+      await ctx.deps.db.db
+        .updateTable('users')
+        .set({ name, email, oidc_subject: subject })
+        .where('id', '=', member.user.id)
+        .execute();
+      const { body } = await api.get(`/artifacts/${artifact.id}/versions/1`);
+      expect(VersionSummary.parse(body).publisher, name).toEqual({
+        id: member.user.id,
+        name: null,
+      });
+    }
   });
 
   test('a version that does not exist is 404, a deleted one is 410', async () => {

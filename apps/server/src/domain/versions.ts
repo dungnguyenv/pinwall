@@ -681,9 +681,13 @@ export async function getVersionsById(
   return new Map(rows.map((row) => [row.id, row]));
 }
 
+/** A name that is an email address, such as the user name some sign-in providers send. */
+const EMAIL_LIKE = /^\S+@\S+$/;
+
 /**
  * The people who published `versions`, by user id, in one query: id and name only, never the email.
- * It needs no scope: whoever sees a version may know who published it.
+ * Sign-in stores the email or the subject as the name when the provider sends none, so such a name
+ * counts as none. It needs no scope: whoever sees a version may know who published it.
  */
 export async function getPublishers(
   db: Db,
@@ -693,10 +697,15 @@ export async function getPublishers(
   if (ids.size === 0) return new Map();
   const rows = await db
     .selectFrom('users')
-    .select(['id', 'name'])
+    .select(['id', 'name', 'oidc_subject'])
     .where('id', 'in', [...ids])
     .execute();
-  return new Map(rows.map((row) => [row.id, row]));
+  return new Map(
+    rows.map(({ id, name, oidc_subject }) => {
+      const real = name !== null && name !== oidc_subject && !EMAIL_LIKE.test(name.trim());
+      return [id, { id, name: real ? name : null }];
+    }),
+  );
 }
 
 /** Who published `version`, from `getPublishers`; null once their account is gone. */

@@ -5,7 +5,7 @@ import { WebhookName } from './webhooks.ts';
 
 /**
  * The account that published a version, an agent's publishes included: an agent acts as the person
- * it is connected for. The name is null when the sign-in provider sent none.
+ * it is connected for. The name is null when the sign-in provider sent none, or only an email.
  */
 export const VersionPublisher = z.object({ id: z.string(), name: z.string().nullable() });
 export type VersionPublisher = z.infer<typeof VersionPublisher>;
