@@ -1,5 +1,5 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, RotateCw, Trash2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { type ApiError, errorMessage } from '../../api/client.ts';
@@ -31,6 +31,7 @@ export function VersionSwitcher({
   older,
   newer,
   onChoose,
+  onManage,
 }: {
   shown: number;
   versions: UseInfiniteQueryResult<InfiniteData<VersionList>, ApiError>;
@@ -40,6 +41,8 @@ export function VersionSwitcher({
   older: number | null;
   newer: number | null;
   onChoose(n: number): void;
+  /** Opens the bulk historical version manager when the user has rights to delete versions. */
+  onManage?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -80,6 +83,14 @@ export function VersionSwitcher({
           meId={meId}
           onChoose={onChoose}
         />
+        {onManage ? (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={<Trash2 />} onSelect={onManage}>
+              {t('web.versionsManage.item')}
+            </MenuItem>
+          </>
+        ) : null}
       </MenuContent>
     </Menu>
   );
