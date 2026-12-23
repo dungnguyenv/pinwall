@@ -31,6 +31,7 @@ export const TOOL_NAMES = [
   'create_download_session',
   'edit_artifact',
   'set_external_action',
+  'set_external_links',
   'move_artifacts',
   'create_publish_session',
   'publish_inline',

@@ -1,4 +1,10 @@
-import { type ExternalAction, ExternalLinkAction, ExternalWebhookAction } from '@pinwall/shared';
+import {
+  type ExternalAction,
+  ExternalLinkAction,
+  ExternalLinks,
+  ExternalWebhookAction,
+  isWebhookAction,
+} from '@pinwall/shared';
 import { z } from 'zod';
 import { toArtifactSummary } from '../../api/artifacts.ts';
 import type { ArtifactRow } from '../../db/schema.ts';
@@ -9,7 +15,7 @@ import { type Scope, scopeForUser } from '../../domain/spaces.ts';
 import { AppError, badRequest } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
-import { describeAction } from '../format.ts';
+import { describeAction, describeLinks } from '../format.ts';
 import { runTool } from '../results.ts';
 import type { ToolModule } from '../server.ts';
 
@@ -28,6 +34,15 @@ const SetExternalActionIn = z.object({
   remove: z.boolean().optional().describe('true removes the button. Pass nothing else with it.'),
 });
 type SetExternalActionArgs = z.output<typeof SetExternalActionIn>;
+
+const SetExternalLinksIn = z.object({
+  artifact_id: z.string().min(1).max(100).describe(FIELDS.artifactId),
+  // Required, so that a call that forgets it is refused and never clears the list.
+  links: ExternalLinks.describe(
+    'The whole list in the order to show, at most 10: a label of at most 64 characters and an ' +
+      'http(s) URL each. [] removes them all.',
+  ),
+});
 
 /**
  * The action the arguments name, or null to remove it. A removal has to be asked for: a call that
@@ -51,18 +66,23 @@ function actionFromArgs({
   throw badRequest(t('mcp.action.oneOf'));
 }
 
-/** An artifact's action in words, or null when it has none, and its review link. */
-async function shownAction(deps: AppDeps, scope: Scope, row: ArtifactRow) {
+async function summaryOf(deps: AppDeps, scope: Scope, row: ArtifactRow) {
   const [summary] = await toArtifactSummary(deps, scope, [row]);
   if (summary === undefined) throw new Error(`no summary for artifact ${row.id}`);
-  const { external_action: action, links } = summary;
+  return summary;
+}
+
+/** An artifact's action in words, or null when it has none, and its review link. */
+async function shownAction(deps: AppDeps, scope: Scope, row: ArtifactRow) {
+  const { external_action: action, links } = await summaryOf(deps, scope, row);
   return { text: action === undefined ? null : describeAction(action), review: links.review };
 }
 
 /**
- * The tool for an artifact's external action, the button of the review page. It changes the
- * artifact through `updateArtifact`, as `PATCH /artifacts/{id}` does, so permissions and the check
- * of a webhook are the same. No tool presses the button: a person does.
+ * The tools for an artifact's external action, the button of the review page, and for the links
+ * beside it. They change the artifact through `updateArtifact`, as `PATCH /artifacts/{id}` does,
+ * so permissions and the check of a webhook are the same. No tool presses the button: a person
+ * does.
  */
 export const actionTools: ToolModule = (server, ctx) => {
   const { deps, auth } = ctx;
@@ -114,5 +134,47 @@ export const actionTools: ToolModule = (server, ctx) => {
         },
       },
     ),
+  );
+
+  server.registerTool(
+    'set_external_links',
+    {
+      ...DESCRIPTIONS.set_external_links,
+      inputSchema: SetExternalLinksIn,
+      annotations: {
+        readOnlyHint: false,
+        // It can replace or remove links someone else set.
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    runTool(ctx, async (a: z.output<typeof SetExternalLinksIn>) => {
+      // Read before the change, so that the answer can say what is gone.
+      const row = await getArtifact(deps.db.db, scope, a.artifact_id, deps.clock.now());
+      const before = describeLinks((await summaryOf(deps, scope, row)).external_links ?? []);
+      const changed = await updateArtifact(deps, scope, row.id, { externalLinks: a.links });
+      const summary = await summaryOf(deps, scope, changed);
+      const after = describeLinks(summary.external_links ?? []);
+      const action = summary.external_action;
+
+      const id = row.id;
+      const lines: string[] = [];
+      if (after.length > 0) {
+        lines.push(t('mcp.links.set', { id, count: after.length }), ...after);
+        if (before.length > 0 && before.join('\n') !== after.join('\n')) {
+          lines.push(t('mcp.links.replaced'), ...before);
+        }
+      } else if (before.length > 0) {
+        lines.push(t('mcp.links.removed', { id }), ...before);
+      } else {
+        lines.push(t('mcp.links.none', { id }));
+      }
+      // The page shows a link in the action among these, so say that this call left it there.
+      if (action !== undefined && !isWebhookAction(action)) {
+        lines.push(t('mcp.links.buttonStays', { action: describeAction(action) }));
+      }
+      return [...lines, t('mcp.action.review', { url: summary.links.review })].join('\n');
+    }),
   );
 };

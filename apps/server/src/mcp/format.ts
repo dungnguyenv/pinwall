@@ -1,4 +1,4 @@
-import { type ExternalActionView, isWebhookAction } from '@pinwall/shared';
+import { type ExternalActionView, type ExternalLinkAction, isWebhookAction } from '@pinwall/shared';
 import type { Config } from '../config/types.ts';
 import type { Located, SourceLocation } from '../content/locate.ts';
 import { t } from '../lib/i18n.ts';
@@ -44,6 +44,13 @@ export function describeAction(action: ExternalActionView): string {
     label,
     webhook: action.webhook,
   });
+}
+
+/** An artifact's links, one line each: like the button's, their text is an editor's. */
+export function describeLinks(links: readonly ExternalLinkAction[]): string[] {
+  return links.map((link) =>
+    t('mcp.links.item', { label: flatten(link.label), url: flatten(link.url) }),
+  );
 }
 
 /**

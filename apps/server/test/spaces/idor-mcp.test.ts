@@ -33,6 +33,10 @@ const TOOLS: [string, (ids: CaseIds) => Record<string, unknown>][] = [
     }),
   ],
   ['set_external_action', (i) => ({ artifact_id: i.q, label: 'Go', url: 'https://example.test/' })],
+  [
+    'set_external_links',
+    (i) => ({ artifact_id: i.q, links: [{ label: 'Go', url: 'https://example.test/' }] }),
+  ],
   ['move_artifacts', (i) => ({ artifact_ids: [i.q], project_id: i.Q })],
   ['list_comments', (i) => ({ artifact_id: i.q })],
   ['list_share_links', (i) => ({ artifact_id: i.q })],
