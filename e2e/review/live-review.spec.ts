@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { apiCall, bootstrap, OWNER, publishInline } from '../support/in-page-api.ts';
 import { reviewServer } from '../support/review-servers.ts';
 
@@ -111,40 +111,117 @@ test('a read-only share can be saved after login and opens the same version in r
   await expect(page.getByText('No saved share links')).toBeVisible();
 });
 
-test('an artifact external action can be configured, opened from the review controls and removed', async ({
+test("an artifact's links can be added, opened from the review controls and removed", async ({
   page,
 }) => {
   await bootstrap(page, reviewServer(test.info().project.name));
   const version = await publishInline(page, { 'index.html': PAGE('#222222') });
-  const href = 'https://example.test/request-review';
+  const doc = { label: 'Design doc', url: 'https://docs.example.test/d/42' };
+  const links = [
+    doc,
+    { label: 'Dashboard', url: 'https://grafana.example.test/d/7' },
+    { label: 'Issue tracker', url: 'https://tracker.example.test/T-42' },
+  ];
   await page.goto(`/a/${version.artifact_id}`);
-  const configure = async () => {
-    await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Configure external action…' }).click();
-    return page.getByRole('dialog', { name: 'External action' });
+  const more = page.getByRole('button', { name: 'More actions' });
+  const edit = async () => {
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Links…' }).click();
+    return page.getByRole('dialog', { name: 'Links' });
   };
-  const dialog = await configure();
-  await dialog.getByRole('textbox', { name: 'Button label' }).fill('Request review');
-  await dialog.getByRole('textbox', { name: 'Destination URL' }).fill(href);
-  await dialog.getByRole('button', { name: 'Save action' }).click();
+  const opensApart = async (link: Locator, url: string) => {
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  };
 
-  const action = page.getByRole('link', { name: 'Request review' });
-  await expect(action).toHaveAttribute('href', href);
-  await expect(action).toHaveAttribute('target', '_blank');
-  await expect(action).toHaveAttribute('rel', 'noopener noreferrer');
+  // One link is a button.
+  const adding = await edit();
+  await adding.getByRole('textbox', { name: 'Label of link 1' }).fill(doc.label);
+  await adding.getByRole('textbox', { name: 'URL of link 1' }).fill(doc.url);
+  await adding.getByRole('button', { name: 'Save' }).click();
+  await opensApart(page.getByRole('link', { name: 'Design doc' }), doc.url);
+
+  // More are a menu.
+  const addingMore = await edit();
+  for (const [i, link] of links.entries()) {
+    if (i === 0) continue;
+    await addingMore.getByRole('button', { name: 'Add link' }).click();
+    await page.keyboard.type(link.label);
+    await addingMore.getByRole('textbox', { name: `URL of link ${i + 1}` }).fill(link.url);
+  }
+  await addingMore.getByRole('button', { name: 'Save' }).click();
+  const menu = page.getByRole('button', { name: 'Links', exact: true });
+  await menu.click();
+  await expect(page.getByRole('menuitem')).toHaveCount(3);
+  for (const link of links) {
+    await opensApart(page.getByRole('menuitem', { name: link.label }), link.url);
+  }
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(menu).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Request review' })).toHaveAttribute(
-    'href',
-    href,
-  );
+  await expect(menu).not.toBeVisible();
+  await more.click();
+  for (const link of links) {
+    await opensApart(page.getByRole('menuitem', { name: link.label }), link.url);
+  }
   await page.keyboard.press('Escape');
-  const editing = await configure();
-  await editing.getByRole('button', { name: 'Remove action' }).click();
-  await expect(editing).not.toBeVisible();
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Request review' })).not.toBeVisible();
+
+  const removing = await edit();
+  for (let left = links.length; left > 0; left--) {
+    await removing.getByRole('button', { name: `Remove link ${left}` }).click();
+  }
+  await removing.getByRole('button', { name: 'Save' }).click();
+  await expect(removing).not.toBeVisible();
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Compare' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Design doc' })).not.toBeVisible();
+});
+
+test('links beside a webhook button never make the review page scroll sideways', async ({
+  page,
+}) => {
+  await bootstrap(page, reviewServer(test.info().project.name));
+  const version = await publishInline(page, { 'index.html': PAGE('#222222') });
+  const link = { label: 'Live dashboard for pricing', url: 'https://grafana.example.test/d/7' };
+  let links = [link];
+  // The review servers have no webhook, so the artifact is answered as if it had one.
+  await page.route(`**/api/v1/artifacts/${version.artifact_id}`, async (route) => {
+    const response = await route.fetch();
+    const external_action = { label: 'Request update', webhook: 'multica', available: true };
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), external_action, external_links: links },
+    });
+  });
+
+  for (const [shown, name] of [
+    [[link], link.label],
+    [[link, link], 'Links'],
+  ] as const) {
+    links = [...shown];
+    await page.goto(`/a/${version.artifact_id}`);
+    for (const width of [768, 820, 900, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Whatever the width, both keep their names.
+      await expect(
+        page.getByRole(shown.length === 1 ? 'link' : 'button', { name, exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Request update' })).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
+          message: `${name} at ${width} px`,
+        })
+        .toBeLessThanOrEqual(0);
+    }
+  }
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 /** Collects the Content Security Policy reports the page logs to its console, frames included. */

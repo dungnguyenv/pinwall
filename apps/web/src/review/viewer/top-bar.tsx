@@ -130,16 +130,19 @@ function Breadcrumb({
  * A webhook action's button. One that cannot run here (the webhook is gone or
  * out of this project's scope) stays focusable but does nothing, marked with
  * `aria-disabled` instead of `disabled` so keyboard focus can show the tooltip
- * that says why.
+ * that says why. `compact` is for a bar that shows links too: on narrower
+ * screens only the icon is left, with the label in a tooltip.
  */
 function WebhookButton({
   label,
   available,
+  compact,
   disabled,
   onPress,
 }: {
   label: string;
   available: boolean;
+  compact: boolean;
   disabled: boolean;
   onPress(): void;
 }) {
@@ -149,15 +152,26 @@ function WebhookButton({
       variant="secondary"
       size="sm"
       leadingIcon={<Send />}
-      className={cn('max-w-36', !available && 'cursor-not-allowed opacity-45 hover:bg-surface')}
+      className={cn(
+        'max-w-36',
+        compact && 'max-lg:px-2',
+        !available && 'cursor-not-allowed opacity-45 hover:bg-surface',
+      )}
       disabled={disabled}
       aria-disabled={available ? undefined : true}
       onClick={available ? onPress : undefined}
     >
-      <span className="truncate">{label}</span>
+      <span className={cn('truncate', compact && 'max-lg:sr-only')}>{label}</span>
     </Button>
   );
-  return available ? button : <Tooltip content={t('web.webhookRun.unavailable')}>{button}</Tooltip>;
+  if (!available) return <Tooltip content={t('web.webhookRun.unavailable')}>{button}</Tooltip>;
+  return compact ? (
+    <Tooltip side="bottom" content={label}>
+      {button}
+    </Tooltip>
+  ) : (
+    button
+  );
 }
 
 /**
@@ -205,11 +219,12 @@ export function TopBar(p: TopBarProps) {
           onEdit={() => setEditingTags(true)}
         />
         <div className="min-w-2 flex-1" />
-        {p.phone ? null : <LinksControl links={links} />}
+        {p.phone ? null : <LinksControl links={links} compact={webhook !== null} />}
         {!p.phone && webhook !== null ? (
           <WebhookButton
             label={webhook.label}
             available={webhook.available}
+            compact={links.length > 0}
             disabled={p.shownVersion === null}
             onPress={() => setSendingVersion(p.shownVersion)}
           />

@@ -1,7 +1,7 @@
 import type { ExternalLinkAction } from '@pinwall/shared';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button, Menu, MenuContent, MenuItem, MenuTrigger } from '../../ui/index.ts';
+import { Button, cn, Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from '../../ui/index.ts';
 
 /** An artifact's links as menu items, each opening in a new tab. */
 export function LinkItems({ links }: { links: readonly ExternalLinkAction[] }) {
@@ -16,24 +16,41 @@ export function LinkItems({ links }: { links: readonly ExternalLinkAction[] }) {
   ));
 }
 
-/** An artifact's links in the top bar: nothing without any, one as a button, more as a menu. */
-export function LinksControl({ links }: { links: readonly ExternalLinkAction[] }) {
+/**
+ * An artifact's links in the top bar: nothing without any, one as a button, more as a menu.
+ * `compact` is for a bar that holds the webhook button too: a single link then shows only its icon
+ * on narrower screens, with its label in a tooltip, as the menu's button always does there.
+ */
+export function LinksControl({
+  links,
+  compact = false,
+}: {
+  links: readonly ExternalLinkAction[];
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const [first] = links;
   if (first === undefined) return null;
   if (links.length === 1) {
-    return (
+    const button = (
       <Button
         asChild
         variant="secondary"
         size="sm"
         leadingIcon={<ExternalLink />}
-        className="max-w-36"
+        className={cn('max-w-36', compact && 'max-lg:px-2')}
       >
         <a href={first.url} target="_blank" rel="noopener noreferrer">
-          <span className="truncate">{first.label}</span>
+          <span className={cn('truncate', compact && 'max-lg:sr-only')}>{first.label}</span>
         </a>
       </Button>
+    );
+    return compact ? (
+      <Tooltip side="bottom" content={first.label}>
+        {button}
+      </Tooltip>
+    ) : (
+      button
     );
   }
   return (
