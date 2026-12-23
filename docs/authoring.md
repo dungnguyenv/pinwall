@@ -102,7 +102,62 @@ new access to a version gets a new host name, and a different version is a diffe
 nothing carries over between versions or between visits. Treat storage as scratch space.
 
 **In the review viewer**, in both modes, the page sits in a frame sandboxed the same way as in
-single-domain mode, so storage is not available there. Write the page so that it works without it.
+single-domain mode, so browser storage (`localStorage`, `sessionStorage`, `IndexedDB`, cookies) is
+not available there. Write the page so that it works without it.
+
+**Personal storage (`window.pinwall.storage`).** Interactive HTML pages that want persistent
+per-user state in Pinwall can opt in by adding a meta tag in `<head>`:
+
+```html
+<meta name="pinwall-storage" content="1">
+```
+
+When a signed-in person opens the **current version** of that HTML artifact in Pinwall's review
+viewer, Pinwall injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while
+keeping the iframe sandbox and CSP intact (never `allow-same-origin`). On raw links, share links,
+historical versions, comparisons or offline copies, `window.pinwall?.storage?.isAvailable()` is
+false and calls reject with `PinwallStorageError` (`code: "unavailable"`).
+
+- **Scope and lifecycle:** keys are isolated per signed-in user and per artifact. Saved data
+  persists across versions and devices, survives deleting older versions, and is deleted when the
+  artifact or account is deleted (or when the user clears their own data).
+- **Explicit per-version consent:** access is off by default. Call
+  `await window.pinwall.storage.requestAccess()` (typically from a user gesture) to prompt the user
+  in Pinwall's trusted UI. When a new version is published, consent resets so new scripts cannot
+  read earlier saved data until the user approves the new version.
+- **API and limits:** asynchronous JSON KV with `get(key)`, `set(key, value, { expectedRevision })`,
+  `delete(key, { expectedRevision })`, `keys({ prefix, limit, cursor })`, `getStatus()`,
+  `requestAccess()`, and `isAvailable()`. `get(key)` returns `{ found: false, key }` for missing
+  keys and `{ found: true, key, value, revision, byteSize, updatedAt }` for stored keys (distinguishing
+  JSON `null` from missing). Limits: 256 UTF-8 bytes per key, 256 KiB per value, 1,000 keys and
+  5 MiB per user per artifact, 100 MiB total per user, and a per-user write rate limit. Pass
+  `expectedRevision` (`0` when creating a new key) to prevent silent overwrites across devices
+  (`code: "revision_conflict"`, with `err.currentRevision`).
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="pinwall-storage" content="1">
+    <title>Checklist</title>
+  </head>
+  <body>
+    <button id="save">Save progress</button>
+    <script>
+      const storage = window.pinwall?.storage;
+      document.getElementById('save').addEventListener('click', async () => {
+        if (!storage?.isAvailable()) return;
+        const ok = await storage.requestAccess();
+        if (!ok) return;
+        const current = await storage.get('progress');
+        const rev = current.found ? current.revision : 0;
+        await storage.set('progress', { done: true }, { expectedRevision: rev });
+      });
+    </script>
+  </body>
+</html>
+```
 
 ## The page's own Content-Security-Policy
 

@@ -37,11 +37,15 @@ What to know about the archive:
 
 - It holds the whole database: accounts, password hashes, passkeys, sessions, API and OAuth tokens
   (as hashes), projects with their owners and members, the instance settings, artifacts, versions,
-  comments, share links, and every stored file. It is as sensitive as the database, so store and
-  move it that way.
+  comments, share links, per-user personal storage grants and entries, and every stored file. It is
+  as sensitive as the database, so store and move it that way.
 - Deleting an artifact, a version or a comment removes it from the running installation and from its
-  storage. It stays in every backup made before, and a restore of such a backup brings it back. When
-  something secret was published, delete the older backups too.
+  storage. Deleting older versions keeps a user's personal storage data for the artifact, while
+  deleting an artifact or account removes it. Everything stays in backups made before the deletion,
+  and restoring such a backup brings it back. When something secret was published, delete the older
+  backups too.
+- Backups made before migration `0008_personal_storage` restore into newer installations with empty
+  personal storage tables.
 - It does not hold the secret key. Pinwall derives its encryption and signing keys from
   `PINWALL_SECRET_KEY`, or from the `secret.key` file that it generates in the data folder, and
   uses them for the identity provider's refresh tokens and for the unlock of password-protected

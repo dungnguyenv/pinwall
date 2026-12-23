@@ -80,6 +80,12 @@ sequenceDiagram
 - ⚡ **Live updates.** An open review tab switches to the new version, and new comments appear as
   they are written.
 - 📝 **Markdown documents** rendered as pages, next to HTML pages and multi-page static sites.
+- 🧹 **Historical version cleanup.** Select and remove older versions from the version menu or over
+  MCP (`preview_version_cleanup` and `prune_versions`), with read-only impact previews and default
+  protection for the current version, open comments and active pinned share links.
+- 💾 **Opt-in personal storage** for interactive HTML artifacts (`window.pinwall.storage`), isolated
+  per signed-in user and per artifact with explicit per-version consent, optimistic concurrency,
+  quotas and self-service management in Settings.
 
 **Agents**
 

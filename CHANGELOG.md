@@ -6,10 +6,28 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ### Upgrading from 1.10
 
-- The database schema is unchanged.
+- Pinwall applies `0008_personal_storage` on startup. It adds the `artifact_storage_grants` and
+  `artifact_storage_entries` tables for per-user personal storage on HTML artifacts. Take a backup
+  before upgrading; backups made before `0008_personal_storage` restore into newer installations
+  with empty personal storage tables. To return to 1.10, restore a pre-upgrade backup into an empty
+  1.10 installation.
 
 ### Added
 
+- **Historical version cleanup in the web app and over MCP.** Open **Manage versions…** from the
+  review page's version menu to select and delete one or more older versions directly without
+  opening them first, with a confirmation preview showing the exact versions, storage impact,
+  open comments and active pinned share links. Over MCP, `preview_version_cleanup` provides a
+  read-only preview (by explicit `versions` or `keep_recent`, paginated by surviving versions) and
+  `prune_versions` executes the confirmed batch atomically, refusing if anything changed since the
+  preview. Current versions and follow-latest share links are never deleted.
+- **Opt-in personal storage for interactive HTML artifacts.** HTML artifacts that declare
+  `<meta name="pinwall-storage" content="1">` can use the asynchronous `window.pinwall.storage` JSON
+  KV SDK (`get`, `set`, `delete`, `keys`, with optimistic revisions and quotas) inside the signed-in
+  review viewer on the current version. Access is isolated per user and artifact over a grant-bound
+  `MessagePort`, off by default, and re-prompts on every new version. Manage usage, revoke access
+  and clear your own data per artifact in the review menu or under **Settings → Personal storage**.
+  Personal storage is included in `pinwall backup` and `pinwall restore`.
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
   review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
   the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,

@@ -30,6 +30,18 @@ choices behind them: [README.md](README.md), [docs/install.md](docs/install.md#c
   `allow-same-origin`, so the page has an opaque origin and cannot read the app's cookies or act
   with its session. In content-domain mode every version is served from a host of its own on a
   separate domain, so the browser keeps the app and the pages apart by origin.
+- **Personal storage isolation.** Interactive HTML artifacts that opt into `window.pinwall.storage`
+  never receive `allow-same-origin`, cookies, session tokens or arbitrary API access. The SDK runs
+  only in the signed-in review viewer on the artifact's current version, proves its identity with a
+  per-grant HMAC handshake proof from its direct iframe, and exchanges requests strictly over a
+  dedicated `MessagePort` (never `postMessage('*')` replies), isolated from the comment channel.
+  Ports close on navigation, version switch, grant expiry, account switch, revocation or unmount.
+  Access is off by default and resets on every newly published version so new scripts cannot read
+  earlier data without fresh consent in Pinwall's host UI. Every read and write re-checks the
+  browser session (never bearer tokens, MCP, raw links, share links or anonymous visitors),
+  artifact visibility and current-version consent, enforces per-artifact and per-user quotas and
+  write rate limits, and never writes private data to logs, search indexes, download archives or
+  public live events.
 - **Capability tokens.** Content is reached through an unguessable token in the address, short-lived
   for a preview and longer-lived for a share link, and never by a cookie. The token is the only
   thing that grants access to content, and content responses never read or set a cookie. A share
