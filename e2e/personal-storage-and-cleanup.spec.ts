@@ -21,7 +21,7 @@ test.afterAll(async () => {
   await pinwall?.stop();
 });
 
-const INDEX_HTML = (label: string) => `<!doctype html>
+const INDEX_HTML = (label: string, o: { autoRequestOnLoad?: boolean } = {}) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -31,26 +31,37 @@ const INDEX_HTML = (label: string) => `<!doctype html>
   <body>
     <h1>${label}</h1>
     <div id="status">init</div>
-    <button id="check-denied" type="button">Check Denied</button>
+    <div id="autoload">idle</div>
     <button id="request-and-save" type="button">Request And Save</button>
+    <button id="request-and-read" type="button">Request And Read</button>
     <button id="read-now" type="button">Read Now</button>
     <a id="to-page2" href="page2.html">Go to page 2</a>
     <script>
       const out = document.getElementById('status');
+      const autoOut = document.getElementById('autoload');
       const s = window.pinwall && window.pinwall.storage;
-      document.getElementById('check-denied').addEventListener('click', async () => {
+      document.getElementById('request-and-save').addEventListener('click', async () => {
         try {
-          await s.get('progress');
-          out.textContent = 'unexpected-ok';
+          const granted = await s.requestAccess();
+          if (!granted) { out.textContent = 'declined'; return; }
+          const cur = await s.get('progress');
+          const rev = cur.found ? cur.revision : 0;
+          const res = await s.set('progress', { score: 7, empty: null }, { expectedRevision: rev });
+          out.textContent = 'saved:rev' + res.revision;
         } catch (err) {
           out.textContent = 'err:' + (err && err.code);
         }
       });
-      document.getElementById('request-and-save').addEventListener('click', async () => {
-        const granted = await s.requestAccess();
-        if (!granted) { out.textContent = 'declined'; return; }
-        const res = await s.set('progress', { score: 7, empty: null }, { expectedRevision: 0 });
-        out.textContent = 'saved:rev' + res.revision;
+      document.getElementById('request-and-read').addEventListener('click', async () => {
+        try {
+          const granted = await s.requestAccess();
+          if (!granted) { out.textContent = 'declined'; return; }
+          const got = await s.get('progress');
+          const next = await s.set('progress', { score: 11, empty: null, fromV2: true }, { expectedRevision: got.revision });
+          out.textContent = got.found ? 'v2read:' + JSON.stringify(got.value) + ':nextRev' + next.revision : 'missing';
+        } catch (err) {
+          out.textContent = 'err:' + (err && err.code);
+        }
       });
       document.getElementById('read-now').addEventListener('click', async () => {
         try {
@@ -60,6 +71,18 @@ const INDEX_HTML = (label: string) => `<!doctype html>
           out.textContent = 'err:' + (err && err.code);
         }
       });
+      ${
+        o.autoRequestOnLoad
+          ? `(async () => {
+        const st = await s.getStatus();
+        if (!st.granted) { autoOut.textContent = 'not-granted'; return; }
+        const ok = await s.requestAccess();
+        if (!ok) { autoOut.textContent = 'auto-denied'; return; }
+        const got = await s.get('progress');
+        autoOut.textContent = got.found ? 'auto:' + JSON.stringify(got.value) + ':rev' + got.revision : 'auto-missing';
+      })();`
+          : ''
+      }
     </script>
   </body>
 </html>`;
@@ -99,7 +122,7 @@ async function signInBrowser(page: import('@playwright/test').Page): Promise<voi
   await page.waitForURL(`${ORIGIN}/`);
 }
 
-test('real multi-page sandboxed iframe personal storage persists across navigation, reload, new version re-consent, and clears in Settings', async ({
+test('covers unconsented requestAccess -> immediate set, decline + host re-grant, auto requestAccess on reload, live v2 upgrade re-consent, revocation reconnect, and Settings clear', async ({
   page,
 }) => {
   await signInBrowser(page);
@@ -107,7 +130,7 @@ test('real multi-page sandboxed iframe personal storage persists across navigati
   const v1 = await publishSite(
     api,
     {
-      'index.html': INDEX_HTML('Storage App v1'),
+      'index.html': INDEX_HTML('Storage App v1', { autoRequestOnLoad: true }),
       'page2.html': PAGE2_HTML,
     },
     { name: 'Multi-page Storage App' },
@@ -117,16 +140,23 @@ test('real multi-page sandboxed iframe personal storage persists across navigati
   await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
   const frame = page.frameLocator('iframe[sandbox]');
 
-  // 1. Before consent, direct read fails with permission_required and surfaces host consent banner.
-  await frame.getByRole('button', { name: 'Check Denied' }).click();
-  await expect(frame.locator('#status')).toHaveText('err:permission_required');
+  // 1. Unconsented documented flow: click Request And Save directly, decline first, then re-grant from host menu.
+  await frame.getByRole('button', { name: 'Request And Save' }).click();
+  await expect(page.getByText(/Allow personal storage for v1\?/)).toBeVisible();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await expect(frame.locator('#status')).toHaveText('declined');
 
-  // 2. Host consent banner lets the user explicitly allow v1; saving then succeeds.
-  await page.getByRole('button', { name: 'Allow for v1' }).click();
+  // Re-grant from host review menu after declining, then immediate save succeeds.
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Personal storage' }).click();
+  const storageDialog = page.getByRole('dialog', { name: 'Personal storage' });
+  await storageDialog.getByRole('button', { name: 'Allow for v1' }).click();
+  await storageDialog.getByRole('button', { name: 'Close' }).first().click();
+
   await frame.getByRole('button', { name: 'Request And Save' }).click();
   await expect(frame.locator('#status')).toHaveText('saved:rev1');
 
-  // 3. Navigate inside the sandboxed iframe to page2.html (same artifact multi-page).
+  // 2. Multi-page navigation inside sandboxed iframe reads and updates with optimistic revision.
   await frame.getByRole('link', { name: 'Go to page 2' }).click();
   await expect(frame.getByRole('heading', { name: 'Page 2' })).toBeVisible();
   await frame.getByRole('button', { name: 'Read And Update' }).click();
@@ -134,32 +164,57 @@ test('real multi-page sandboxed iframe personal storage persists across navigati
     JSON.stringify({ prev: { score: 7, empty: null }, missingFound: false, nextRev: 2 }),
   );
 
-  // 4. Reload the entire page and confirm persisted value survives reload.
+  // 3. Reload the already-consented artifact: automatic on-load requestAccess() + get() must resolve without hanging or prompting.
   await page.reload();
   await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
+  await expect(frame.locator('#autoload')).toHaveText(
+    'auto:{"score":9,"empty":null,"fromPage2":true}:rev2',
+  );
+  await expect(page.getByText(/Allow personal storage for v1\?/)).toHaveCount(0);
+
+  // 4. Revoke from host menu -> reads fail immediately; re-grant -> new port reconnects cleanly.
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Personal storage' }).click();
+  await storageDialog.getByRole('button', { name: 'Revoke access' }).click();
+  await storageDialog.getByRole('button', { name: 'Close' }).first().click();
+
+  await frame.getByRole('button', { name: 'Read Now' }).click();
+  await expect(frame.locator('#status')).toHaveText('err:permission_denied');
+
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Personal storage' }).click();
+  await storageDialog.getByRole('button', { name: 'Allow for v1' }).click();
+  await storageDialog.getByRole('button', { name: 'Close' }).first().click();
+
   await frame.getByRole('button', { name: 'Read Now' }).click();
   await expect(frame.locator('#status')).toHaveText(
     'read:{"score":9,"empty":null,"fromPage2":true}:rev2',
   );
 
-  // 5. Publish v2 -> new version must NOT read old saved data until re-consented.
+  // 5. Publish v2 live (WITHOUT page.goto or reload): viewer follows live update to v2, old v1
+  // consent must NOT authorize v2, and clicking Request And Read -> Allow for v2 immediately reads
+  // the preserved data in the exact same callback.
   await publishSite(
     api,
-    { 'index.html': INDEX_HTML('Storage App v2'), 'page2.html': PAGE2_HTML },
+    {
+      'index.html': INDEX_HTML('Storage App v2'),
+      'page2.html': PAGE2_HTML,
+    },
     { artifact_id: v1.artifact_id, expected_version_id: v1.version_id },
   );
-  await page.goto(`/a/${v1.artifact_id}`);
-  await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
-  await expect(frame.getByRole('heading', { name: 'Storage App v2' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Storage App v2' })).toBeVisible({
+    timeout: 15_000,
+  });
 
   await frame.getByRole('button', { name: 'Read Now' }).click();
   await expect(frame.locator('#status')).toHaveText('err:permission_required');
+
+  // Unconsented documented flow on v2: requestAccess() awaits banner -> Allow for v2 -> immediate get() + set() in same callback.
+  await frame.getByRole('button', { name: 'Request And Read' }).click();
   await expect(page.getByText(/Allow personal storage for v2\?/)).toBeVisible();
   await page.getByRole('button', { name: 'Allow for v2' }).click();
-
-  await frame.getByRole('button', { name: 'Read Now' }).click();
   await expect(frame.locator('#status')).toHaveText(
-    'read:{"score":9,"empty":null,"fromPage2":true}:rev2',
+    'v2read:{"score":9,"empty":null,"fromPage2":true}:nextRev3',
   );
 
   // 6. Settings -> Personal storage shows the artifact and clears only own data after confirmation.
