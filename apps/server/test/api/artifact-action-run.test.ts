@@ -62,6 +62,7 @@ describe.each(dialects)('POST /artifacts/{id}/action on %s', (dialect) => {
         review_url: '{{review_url}}',
         version: '{{version.number}}',
         requested_by: '{{user.email}}',
+        publisher: '{{version.publisher.name}} <{{version.publisher.id}}>',
         note: SECRET_BODY,
       },
       owners: [OWNER_EMAIL],
@@ -139,9 +140,32 @@ describe.each(dialects)('POST /artifacts/{id}/action on %s', (dialect) => {
       review_url: `${ctx.deps.config.publicOrigin}/a/${artifact.id}`,
       version: '1',
       requested_by: OWNER_EMAIL,
+      publisher: `${owner.user.name} <${owner.user.id}>`,
       note: SECRET_BODY,
     });
-    expect(JSON.parse(seen[1]?.body ?? '')).toMatchObject({ requested_by: VIEWER_EMAIL });
+    // Whoever presses it, the publisher stays the version's.
+    expect(JSON.parse(seen[1]?.body ?? '')).toMatchObject({
+      requested_by: VIEWER_EMAIL,
+      publisher: `${owner.user.name} <${owner.user.id}>`,
+    });
+  });
+
+  test('the publisher is that of the version viewed, and empty once their account is gone', async () => {
+    const { owner, artifact, versionId } = await setUp();
+    const editor = await userWithEmail(ctx, 'ed@example.test');
+    await ctx.deps.db.db
+      .updateTable('versions')
+      .set({ created_by: editor.user.id })
+      .where('id', '=', versionId)
+      .execute();
+    const body = { version_id: versionId, idempotency_key: KEY };
+    expect((await run(owner.cookie, artifact.id, body)).status).toBe(200);
+    await ctx.deps.db.db.deleteFrom('users').where('id', '=', editor.user.id).execute();
+    expect((await run(owner.cookie, artifact.id, body)).status).toBe(200);
+    expect(seen.map((s) => JSON.parse(s.body).publisher)).toEqual([
+      `${editor.user.name} <${editor.user.id}>`,
+      ' <>',
+    ]);
   });
 
   test('in a project visible to everyone, a non-member sees the action and runs it, but cannot attach one', async () => {

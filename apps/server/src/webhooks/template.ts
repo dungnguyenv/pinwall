@@ -8,6 +8,8 @@ export const PLACEHOLDERS = [
   'review_url',
   'version.id',
   'version.number',
+  'version.publisher.id',
+  'version.publisher.name',
   'user.id',
   'user.email',
   'user.name',

@@ -1,3 +1,4 @@
+import type { VersionPublisher } from '@pinwall/shared';
 import type { Transaction } from 'kysely';
 import { z } from 'zod';
 import type { Db } from '../auth/passkeys.ts';
@@ -678,4 +679,30 @@ export async function getVersionsById(
   if (ids.length === 0) return new Map();
   const rows = await db.selectFrom('versions').selectAll().where('id', 'in', ids).execute();
   return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * The people who published `versions`, by user id, in one query: id and name only, never the email.
+ * It needs no scope: whoever sees a version may know who published it.
+ */
+export async function getPublishers(
+  db: Db,
+  versions: Iterable<Pick<VersionRow, 'created_by'>>,
+): Promise<Map<string, VersionPublisher>> {
+  const ids = new Set([...versions].flatMap((version) => version.created_by ?? []));
+  if (ids.size === 0) return new Map();
+  const rows = await db
+    .selectFrom('users')
+    .select(['id', 'name'])
+    .where('id', 'in', [...ids])
+    .execute();
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** Who published `version`, from `getPublishers`; null once their account is gone. */
+export function publisherOf(
+  publishers: ReadonlyMap<string, VersionPublisher>,
+  version: Pick<VersionRow, 'created_by'>,
+): VersionPublisher | null {
+  return version.created_by === null ? null : (publishers.get(version.created_by) ?? null);
 }

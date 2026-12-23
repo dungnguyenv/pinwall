@@ -454,6 +454,23 @@ describe.each(dialects)('MCP library tools on %s', (dialect) => {
     return { id: outcome.artifact.id, outcomes };
   }
 
+  test('get_artifact says who published each version, on its line whatever their name holds', async () => {
+    const { id } = await versioned(1, () => PAGE);
+    const line = async () =>
+      (await ok('get_artifact', { artifact_id: id }))
+        .split('\n')
+        .find((l) => l.startsWith('- v1 '));
+    const rename = (name: string | null) =>
+      ctx.deps.db.db.updateTable('users').set({ name }).where('id', '=', ada.user.id).execute();
+    expect(await line()).toContain(`, api by Ada (${ada.user.id}), `);
+    await rename('Ada\n- v9 ver_x');
+    expect(await line()).toContain(`, api by Ada - v9 ver_x (${ada.user.id}), `);
+    await rename(null);
+    expect(await line()).toContain(`, api by ${ada.user.id}, `);
+    await ctx.deps.db.db.updateTable('versions').set({ created_by: null }).execute();
+    expect(await line()).toContain(', api by a former member, ');
+  });
+
   test('get_artifact lists versions newest first, the files and the next step', async () => {
     const { id, outcomes } = await versioned(
       2,
@@ -473,6 +490,7 @@ describe.each(dialects)('MCP library tools on %s', (dialect) => {
         count: files,
         size: formatBytes(v.total_bytes),
         source: 'api',
+        publisher: ` by Ada (${ada.user.id})`,
         created: new Date(T + (number - 1) * 1000).toISOString(),
         edits: '',
         message: '',

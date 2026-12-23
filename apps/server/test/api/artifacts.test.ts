@@ -105,6 +105,7 @@ describe.each(dialects)('artifacts over REST on %s', (dialect) => {
         restored_from_version_id: null,
         warnings: [expect.objectContaining({ code: 'root_absolute_url', url: '/logo.png' })],
         created_by: member.user.id,
+        publisher: { id: member.user.id, name: member.user.name },
         created_at: T,
         is_current: true,
       },

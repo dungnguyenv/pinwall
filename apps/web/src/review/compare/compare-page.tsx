@@ -198,7 +198,15 @@ function Compare({ artifact }: { artifact: ArtifactSummary }) {
   const content = (() => {
     switch (view) {
       case 'side':
-        return <SideBySide artifact={artifact} pair={pair} versions={list} sync={sync} />;
+        return (
+          <SideBySide
+            artifact={artifact}
+            pair={pair}
+            versions={list}
+            meId={me?.id ?? null}
+            sync={sync}
+          />
+        );
       case 'overlay':
         return <OverlayView artifact={artifact} pair={pair} />;
       case 'files':
@@ -217,6 +225,7 @@ function Compare({ artifact }: { artifact: ArtifactSummary }) {
         artifact={artifact}
         phone={phone}
         versions={list}
+        meId={me?.id ?? null}
         pair={pair}
         view={view}
         views={views}

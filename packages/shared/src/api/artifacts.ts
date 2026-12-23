@@ -3,6 +3,13 @@ import { page, Timestamp, wellFormed } from './common.ts';
 import { PublishWarning } from './publish.ts';
 import { WebhookName } from './webhooks.ts';
 
+/**
+ * The account that published a version, an agent's publishes included: an agent acts as the person
+ * it is connected for. The name is null when the sign-in provider sent none.
+ */
+export const VersionPublisher = z.object({ id: z.string(), name: z.string().nullable() });
+export type VersionPublisher = z.infer<typeof VersionPublisher>;
+
 /** One version as listed: what it holds, where it came from, and whether it is the current one. */
 export const VersionSummary = z.object({
   id: z.string(),
@@ -20,6 +27,8 @@ export const VersionSummary = z.object({
   restored_from_version_id: z.string().nullable(),
   warnings: z.array(PublishWarning),
   created_by: z.string().nullable(),
+  /** Who `created_by` is; null once that account is gone. */
+  publisher: VersionPublisher.nullable(),
   created_at: Timestamp,
   is_current: z.boolean(),
 });

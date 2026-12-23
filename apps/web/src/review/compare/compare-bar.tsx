@@ -6,6 +6,7 @@ import type { ArtifactSummary, VersionSummary } from '../../api/dto.ts';
 import { reviewPath } from '../../api/versions.ts';
 import { claimHeadingFocus, HeadingFocusContext } from '../../app/shell/page-header.tsx';
 import { IconButton, Segmented, Select, Switch } from '../../ui/index.ts';
+import { versionBy } from '../version-by.ts';
 import { CommentsToggle } from '../viewer/comment-toggles.tsx';
 import type { CompareView } from './defaults.ts';
 
@@ -52,6 +53,7 @@ export interface CompareBarProps {
   phone: boolean;
   /** The versions read so far, newest first. */
   versions: VersionSummary[];
+  meId: string | null;
   pair: { from: number; to: number };
   view: CompareView;
   views: CompareView[];
@@ -79,7 +81,9 @@ export function CompareBar(p: CompareBarProps) {
   const options = p.versions.map((v) => ({
     value: String(v.number),
     label: t('web.compare.version', { number: v.number }),
-    detail: v.is_current ? t('web.review.current') : undefined,
+    detail: [...(v.is_current ? [t('web.review.current')] : []), versionBy(t, v, p.meId)].join(
+      ' · ',
+    ),
   }));
   return (
     <header className="flex min-h-(--topbar-height) shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-border border-b bg-canvas px-2 py-2 md:gap-x-3 md:px-3">

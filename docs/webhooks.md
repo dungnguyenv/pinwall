@@ -77,6 +77,8 @@ A placeholder is `{{name}}`, filled in with the artifact and the person when the
 | `{{review_url}}` | Its review link, `https://<your Pinwall>/a/<artifact id>` |
 | `{{version.id}}` | The id of the version the person was viewing |
 | `{{version.number}}` | That version's number |
+| `{{version.publisher.id}}` | The id of the person whose account published that version, or an empty string once the account is gone |
+| `{{version.publisher.name}}` | Their display name, or an empty string |
 | `{{user.id}}` | The id of the person who pressed the button |
 | `{{user.email}}` | Their email address, or an empty string |
 | `{{user.name}}` | Their display name, or an empty string |

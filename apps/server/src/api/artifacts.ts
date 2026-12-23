@@ -28,7 +28,7 @@ import { parseExternalAction } from '../domain/external-action.ts';
 import { getFolderNames } from '../domain/folders.ts';
 import { countActiveShareLinks } from '../domain/shares.ts';
 import { can, type ProjectRole, rolesIn, type Scope, scopeOf, seesAll } from '../domain/spaces.ts';
-import { getVersionsById } from '../domain/versions.ts';
+import { getPublishers, getVersionsById } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
 import { webhooksInScope } from '../webhooks/scope.ts';
 import { jsonBodyLimit } from './body-limit.ts';
@@ -205,6 +205,7 @@ export async function toArtifactSummary(
     ),
     webhookNamesByProject(deps, rows),
   ]);
+  const publishers = await getPublishers(db, versions.values());
   /** Personal mode only: whether the viewer may rename, retag or delete the artifact. */
   const manage = (row: ArtifactRow) => {
     if (personalViewer === null) return {};
@@ -225,7 +226,9 @@ export async function toArtifactSummary(
       kind: row.kind,
       tags: tags.get(row.id) ?? [],
       current_version:
-        current === undefined ? null : toVersionSummary(current, row.current_version_id),
+        current === undefined
+          ? null
+          : toVersionSummary(current, row.current_version_id, publishers),
       latest_number: row.latest_number,
       open_thread_count: openThreads.get(row.id) ?? 0,
       share_link_count: shareLinks.get(row.id) ?? 0,

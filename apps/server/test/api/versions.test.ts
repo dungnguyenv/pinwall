@@ -137,6 +137,7 @@ describe.each(dialects)('versions over REST on %s', (dialect) => {
       restored_from_version_id: null,
       warnings: [],
       created_by: member.user.id,
+      publisher: { id: member.user.id, name: 'Linh' },
       created_at: T,
       is_current: false,
     });
@@ -147,6 +148,39 @@ describe.each(dialects)('versions over REST on %s', (dialect) => {
       is_current: true,
       created_at: T + 1000,
     });
+  });
+
+  test('each version names who published it, never by email, and nobody once they are gone', async () => {
+    const { artifact, versions } = await history(['one']);
+    const unnamed = await createSignedInUser(ctx, { kind: 'oidc' });
+    await ctx.deps.db.db
+      .updateTable('users')
+      .set({ name: null })
+      .where('id', '=', unnamed.user.id)
+      .execute();
+    const restored = await restClient(ctx, unnamed.cookie).post(
+      `/artifacts/${artifact.id}/versions/1/restore`,
+      { expected_version_id: versions[0]?.id },
+    );
+    expect(restored.status).toBe(201);
+    expect(VersionSummary.parse(restored.body).publisher).toEqual({
+      id: unnamed.user.id,
+      name: null,
+    });
+
+    const publishers = async () => {
+      const r = await api.get(`/artifacts/${artifact.id}/versions`);
+      expect(JSON.stringify(r.body)).not.toContain('@example.test');
+      return VersionList.parse(r.body).items.map((v) => [v.created_by, v.publisher]);
+    };
+    const mine = [member.user.id, { id: member.user.id, name: 'Linh' }];
+    expect(await publishers()).toEqual([
+      [unnamed.user.id, { id: unnamed.user.id, name: null }],
+      mine,
+    ]);
+
+    await ctx.deps.db.db.deleteFrom('users').where('id', '=', unnamed.user.id).execute();
+    expect(await publishers()).toEqual([[null, null], mine]);
   });
 
   test('a version that does not exist is 404, a deleted one is 410', async () => {

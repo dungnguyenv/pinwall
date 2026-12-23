@@ -14,6 +14,8 @@ const values = (o: Partial<PlaceholderValues> = {}): PlaceholderValues => ({
   review_url: 'https://pinwall.test/a/art_1',
   'version.id': 'ver_1',
   'version.number': '3',
+  'version.publisher.id': 'usr_2',
+  'version.publisher.name': 'Linh',
   'user.id': 'usr_1',
   'user.email': 'e@x.test',
   'user.name': 'Eve',

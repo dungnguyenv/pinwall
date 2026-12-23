@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ArtifactSummary, VersionSummary } from '../../api/dto.ts';
 import { formatRelativeTime } from '../../lib/format.ts';
+import { versionBy } from '../version-by.ts';
 import {
   type ComparedFrame,
   ComparedFrameView,
@@ -18,11 +19,13 @@ export function SideBySide({
   artifact,
   pair,
   versions,
+  meId,
   sync,
 }: {
   artifact: ArtifactSummary;
   pair: { from: number; to: number };
   versions: VersionSummary[];
+  meId: string | null;
   sync: boolean;
 }) {
   const frames = useComparedFrames(artifact.id, pair, sync);
@@ -34,6 +37,7 @@ export function SideBySide({
           artifact={artifact}
           frame={frames[side]}
           version={versions.find((v) => v.number === frames[side].n)}
+          meId={meId}
           onLead={() => frames.lead(side)}
         />
       ))}
@@ -46,11 +50,13 @@ function Pane({
   artifact,
   frame,
   version,
+  meId,
   onLead,
 }: {
   artifact: ArtifactSummary;
   frame: ComparedFrame;
   version: VersionSummary | undefined;
+  meId: string | null;
   onLead(): void;
 }) {
   const { t } = useTranslation();
@@ -68,7 +74,10 @@ function Pane({
         </span>
         {version ? (
           <span className="truncate text-fg-muted text-xs">
-            {formatRelativeTime(version.created_at)}
+            {t('web.review.versionMeta', {
+              time: formatRelativeTime(version.created_at),
+              by: versionBy(t, version, meId),
+            })}
           </span>
         ) : null}
       </div>

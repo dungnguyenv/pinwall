@@ -70,16 +70,22 @@ export function Select({
             className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-hidden rounded-lg border border-border bg-surface text-fg shadow-popover data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in"
           >
             <RadixSelect.Viewport className="p-1">
-              {options.map((option) => (
+              {options.map((option, i) => (
                 <RadixSelect.Item
                   key={option.value}
                   value={option.value}
                   lang={option.lang}
+                  aria-describedby={option.detail ? `${id}-detail-${i}` : undefined}
                   className="relative flex h-9 cursor-pointer select-none items-center rounded-md pr-9 pl-2.5 text-base outline-offset-[-2px] data-disabled:cursor-not-allowed data-highlighted:bg-surface-muted data-disabled:opacity-50"
                 >
                   <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
                   {option.detail ? (
-                    <span className="ml-2 text-fg-muted text-sm">{option.detail}</span>
+                    <span
+                      id={`${id}-detail-${i}`}
+                      className="ml-2 max-w-64 truncate text-fg-muted text-sm"
+                    >
+                      {option.detail}
+                    </span>
                   ) : null}
                   <RadixSelect.ItemIndicator className="absolute right-2.5 inline-flex text-fg">
                     <Check aria-hidden="true" className="size-4" />
