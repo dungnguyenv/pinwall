@@ -1268,6 +1268,7 @@
   "personalStorage.unsupported": "Personal storage is only available for HTML artifacts.",
   "personalStorage.notCurrentVersion": "Personal storage is only available on the current version of an artifact.",
   "personalStorage.notGranted": "Personal storage is not enabled for this version.",
+  "personalStorage.accountMismatch": "Your signed-in account changed in another tab. Reload the page and try again.",
   "personalStorage.versionChanged": "A newer version is now current. Reload to review and enable personal storage.",
   "personalStorage.revisionConflict": "This key was updated elsewhere. Reload and try again.",
   "personalStorage.keysQuotaExceeded": "This artifact already stores the maximum of {{max}} personal keys.",

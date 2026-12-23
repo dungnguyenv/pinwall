@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { page, Timestamp, wellFormed } from './common.ts';
 
+/**
+ * Request header sent by the trusted Pinwall host on every personal-storage session API call so
+ * the server verifies the active session cookie still belongs to the same account shown in the tab.
+ * Never used to choose scope; the server always scopes by the authenticated session user.
+ */
+export const PERSONAL_STORAGE_USER_HEADER = 'x-pinwall-expected-user';
+
 /** Maximum UTF-8 byte length of a personal storage key. */
 export const PERSONAL_STORAGE_MAX_KEY_BYTES = 256;
 /** Maximum UTF-8 byte length of one JSON-serialized value (256 KiB). */
@@ -30,11 +37,22 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export function isJsonValue(value: unknown, depth = 0): value is JsonValue {
+  // Depth > 64 stops deeply nested or cyclic payloads passed over postMessage/MessagePort.
   if (depth > 64) return false;
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return true;
   if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((item) => isJsonValue(item, depth + 1));
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      // Sparse array holes (e.g. `new Array(2)`) are not valid JSON values.
+      if (!(i in value) || !isJsonValue(value[i], depth + 1)) return false;
+    }
+    return true;
+  }
   if (typeof value === 'object') {
+    // Reject non-plain objects (Date, Map, Set, RegExp, Uint8Array, class instances) that
+    // structured cloning transmits across MessagePort and JSON.stringify would silently coerce.
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return false;
     for (const v of Object.values(value as Record<string, unknown>)) {
       if (!isJsonValue(v, depth + 1)) return false;
     }

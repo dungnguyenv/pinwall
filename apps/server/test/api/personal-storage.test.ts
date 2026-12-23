@@ -1,4 +1,5 @@
 import {
+  PERSONAL_STORAGE_USER_HEADER,
   PersonalStorageDeleteResult,
   PersonalStorageGetResult,
   PersonalStorageKeyList,
@@ -11,11 +12,33 @@ import type { UserRow } from '../../src/db/schema.ts';
 import { ARTIFACT_TOPIC } from '../../src/domain/search.ts';
 import type { PinwallEvent } from '../../src/infra/index.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
-import { createSignedInUser, createUserToken } from '../helpers/auth.ts';
+import { apiInit, createSignedInUser, createUserToken } from '../helpers/auth.ts';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects } from '../helpers/db.ts';
 import { publishFiles } from '../helpers/publish.ts';
-import { restClient } from '../helpers/rest.ts';
+import { type Reply, restClient } from '../helpers/rest.ts';
+
+function storageClient(ctx: TestContext, cookie: string, expectedUserId?: string) {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<Reply<T>> {
+    const init = apiInit(ctx, { method, body, cookie });
+    const headers = new Headers(init.headers);
+    if (expectedUserId !== undefined) {
+      headers.set(PERSONAL_STORAGE_USER_HEADER, expectedUserId);
+    }
+    const res = await ctx.request(`/api/v1${path}`, { ...init, headers });
+    const text = await res.text();
+    return {
+      status: res.status,
+      headers: res.headers,
+      body: (text === '' ? null : JSON.parse(text)) as T,
+    };
+  }
+  return {
+    get: <T = unknown>(path: string) => call<T>('GET', path),
+    post: <T = unknown>(path: string, body?: unknown) => call<T>('POST', path, body ?? {}),
+    del: <T = unknown>(path: string) => call<T>('DELETE', path),
+  };
+}
 
 const T = Date.UTC(2026, 11, 21);
 
@@ -24,12 +47,14 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
   let clock: FixedClock;
   let alice: { user: UserRow; cookie: string };
   let api: ReturnType<typeof restClient>;
+  let storageApi: ReturnType<typeof storageClient>;
 
   beforeEach(async () => {
     clock = new FixedClock(T);
     ctx = await createTestContext({ dialect, clock });
     alice = await createSignedInUser(ctx, { kind: 'oidc', name: 'Alice' });
     api = restClient(ctx, alice.cookie);
+    storageApi = storageClient(ctx, alice.cookie, alice.user.id);
   });
   afterEach(() => ctx.close());
 
@@ -60,12 +85,12 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
     expect(bearerRes.status).toBe(403);
 
     // Markdown artifact reports supported: false and refuses grant.
-    const mdStatus = await api.get(`/artifacts/${md.artifact.id}/personal-storage/status`);
+    const mdStatus = await storageApi.get(`/artifacts/${md.artifact.id}/personal-storage/status`);
     expect(mdStatus.status).toBe(200);
     expect(PersonalStorageStatus.parse(mdStatus.body).supported).toBe(false);
     expect(
       (
-        await api.post(`/artifacts/${md.artifact.id}/personal-storage/grant`, {
+        await storageApi.post(`/artifacts/${md.artifact.id}/personal-storage/grant`, {
           version_id: md.version.id,
         })
       ).status,
@@ -75,13 +100,16 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
     ctx.deps.events.subscribe(ARTIFACT_TOPIC(html.artifact.id), (e) => events.push(e));
 
     // Grant current version and exercise set / get / keys / delete / /me/personal-storage.
-    const grantRes = await api.post(`/artifacts/${html.artifact.id}/personal-storage/grant`, {
-      version_id: html.version.id,
-    });
+    const grantRes = await storageApi.post(
+      `/artifacts/${html.artifact.id}/personal-storage/grant`,
+      {
+        version_id: html.version.id,
+      },
+    );
     expect(grantRes.status).toBe(200);
     expect(PersonalStorageStatus.parse(grantRes.body).granted_for_current).toBe(true);
 
-    const setRes = await api.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
+    const setRes = await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
       version_id: html.version.id,
       key: 'secret/key',
       value: { secretPhrase: 'unique-private-needle-98765' },
@@ -89,7 +117,7 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
     expect(setRes.status).toBe(200);
     expect(PersonalStorageSetResult.parse(setRes.body).revision).toBe(1);
 
-    const getRes = await api.post(`/artifacts/${html.artifact.id}/personal-storage/get`, {
+    const getRes = await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/get`, {
       version_id: html.version.id,
       key: 'secret/key',
     });
@@ -101,7 +129,7 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
       revision: 1,
     });
 
-    const keysRes = await api.get(
+    const keysRes = await storageApi.get(
       `/artifacts/${html.artifact.id}/personal-storage/keys?version_id=${encodeURIComponent(html.version.id)}`,
     );
     expect(keysRes.status).toBe(200);
@@ -109,7 +137,7 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
       'secret/key',
     ]);
 
-    const meSummaryRes = await api.get('/me/personal-storage');
+    const meSummaryRes = await storageApi.get('/me/personal-storage');
     expect(meSummaryRes.status).toBe(200);
     const summary = UserPersonalStorageSummary.parse(meSummaryRes.body);
     expect(summary.total_keys).toBe(1);
@@ -122,7 +150,7 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
     expect((searchRes.body as { items: unknown[] }).items).toEqual([]);
     expect(events).toEqual([]);
 
-    const delRes = await api.post(`/artifacts/${html.artifact.id}/personal-storage/delete`, {
+    const delRes = await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/delete`, {
       version_id: html.version.id,
       key: 'secret/key',
     });
@@ -130,11 +158,11 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
     expect(PersonalStorageDeleteResult.parse(delRes.body)).toEqual({ deleted: true });
 
     // Revoke grant.
-    const revokeRes = await api.del(`/artifacts/${html.artifact.id}/personal-storage/grant`);
+    const revokeRes = await storageApi.del(`/artifacts/${html.artifact.id}/personal-storage/grant`);
     expect(revokeRes.status).toBe(204);
     expect(
       (
-        await api.post(`/artifacts/${html.artifact.id}/personal-storage/get`, {
+        await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/get`, {
           version_id: html.version.id,
           key: 'secret/key',
         })
@@ -149,23 +177,93 @@ describe.each(dialects)('personal storage REST API on %s', (dialect) => {
       { 'index.html': '<h1>Rate</h1>' },
       { kind: 'new_artifact', projectId: null, name: 'Rate', tags: [] },
     );
-    await api.post(`/artifacts/${html.artifact.id}/personal-storage/grant`, {
+    await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/grant`, {
       version_id: html.version.id,
     });
     // Exhaust the 120 writes/min bucket.
     for (let i = 0; i < 120; i++) {
-      const r = await api.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
+      const r = await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
         version_id: html.version.id,
         key: 'counter',
         value: i,
       });
       expect(r.status).toBe(200);
     }
-    const limited = await api.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
+    const limited = await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
       version_id: html.version.id,
       key: 'counter',
       value: 120,
     });
     expect(limited.status).toBe(429);
+  });
+
+  test('refuses personal storage endpoints when X-Pinwall-Expected-User is missing or disagrees with the active session', async () => {
+    const bob = await createSignedInUser(ctx, { kind: 'oidc', name: 'Bob' });
+    const html = await publishFiles(
+      ctx,
+      alice.user,
+      { 'index.html': '<h1>Account Switch</h1>' },
+      { kind: 'new_artifact', projectId: null, name: 'Switch', tags: [] },
+    );
+    await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/grant`, {
+      version_id: html.version.id,
+    });
+    await storageApi.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
+      version_id: html.version.id,
+      key: 'k',
+      value: 'alice-secret',
+    });
+
+    // Tab still thinks Bob is signed in, but browser cookie switched to Alice (or header omitted).
+    const mismatched = storageClient(ctx, alice.cookie, bob.user.id);
+    const missingHeader = storageClient(ctx, alice.cookie);
+
+    for (const client of [mismatched, missingHeader]) {
+      const checks = await Promise.all([
+        client.get(`/artifacts/${html.artifact.id}/personal-storage/status`),
+        client.post(`/artifacts/${html.artifact.id}/personal-storage/grant`, {
+          version_id: html.version.id,
+        }),
+        client.del(`/artifacts/${html.artifact.id}/personal-storage/grant`),
+        client.del(`/artifacts/${html.artifact.id}/personal-storage`),
+        client.post(`/artifacts/${html.artifact.id}/personal-storage/get`, {
+          version_id: html.version.id,
+          key: 'k',
+        }),
+        client.post(`/artifacts/${html.artifact.id}/personal-storage/set`, {
+          version_id: html.version.id,
+          key: 'k',
+          value: 'overwrite',
+        }),
+        client.post(`/artifacts/${html.artifact.id}/personal-storage/delete`, {
+          version_id: html.version.id,
+          key: 'k',
+        }),
+        client.get(
+          `/artifacts/${html.artifact.id}/personal-storage/keys?version_id=${encodeURIComponent(html.version.id)}`,
+        ),
+        client.get('/me/personal-storage'),
+      ]);
+      for (const res of checks) {
+        expect(res.status).toBe(403);
+        expect(
+          (res.body as { error?: { details?: { reason?: string } } }).error?.details?.reason,
+        ).toBe('account_mismatch');
+      }
+    }
+
+    // Alice's data and grant remain completely untouched.
+    const stillThere = await storageApi.post(
+      `/artifacts/${html.artifact.id}/personal-storage/get`,
+      {
+        version_id: html.version.id,
+        key: 'k',
+      },
+    );
+    expect(stillThere.status).toBe(200);
+    expect(PersonalStorageGetResult.parse(stillThere.body)).toMatchObject({
+      found: true,
+      value: 'alice-secret',
+    });
   });
 });

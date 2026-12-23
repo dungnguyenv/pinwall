@@ -23,8 +23,8 @@ import type { AppDeps } from '../deps.ts';
 import { decodeCursor, encodeCursor } from '../lib/cursor.ts';
 import { AppError, badRequest, conflict, forbidden, payloadTooLarge } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
-import { getArtifact } from './artifacts.ts';
-import { scopeForUser, whereVisible } from './spaces.ts';
+import { getArtifact, holdArtifact } from './artifacts.ts';
+import { holdProject, roleIn, scopeForUser, whereVisible } from './spaces.ts';
 import { getCurrentVersion } from './versions.ts';
 
 export interface PersonalStorageLimits {
@@ -101,30 +101,49 @@ async function lockUser(
 }
 
 /**
- * Verifies the user sees `artifactId`, that it is an HTML artifact, that `versionId` is its
- * current version, and that the user has explicitly granted storage for that exact version.
+ * Verifies inside an open transaction (in strict lock order: artifact -> project -> user -> grant)
+ * that `user` still sees `artifactId`, that it is an HTML artifact, that `versionId` is its
+ * current version, and that `user` has an active consent grant for that exact version.
+ *
+ * Locking order matches `deletion.ts`, `version-cleanup.ts` and `members.ts`:
+ * - `holdArtifact` (FOR SHARE) serializes with version publish / deletion (`lockArtifact` FOR UPDATE).
+ * - `holdProject` (FOR SHARE) + `roleIn` serializes with `removeMember` (`lockProject` FOR UPDATE).
+ * - `lockUser` (FOR UPDATE on writes) or grant row FOR SHARE (on reads) serializes with
+ *   `grantPersonalStorage`, `revokePersonalStorage` and `clearArtifactPersonalStorage`.
  */
-async function assertAuthorizedCurrentHtml(
+async function assertAuthorizedCurrentHtmlInTrx(
   deps: AppDeps,
-  db: Db,
+  trx: Transaction<Database>,
+  dialect: DbDialect,
   user: UserRow,
   artifactId: string,
   versionId: string,
+  o: { forWrite: boolean },
 ): Promise<{ artifact: ArtifactRow }> {
   const scope = scopeForUser(deps, user);
-  const artifact = await getArtifact(db, scope, artifactId, deps.clock.now());
+  const now = deps.clock.now();
+  const artifact = await holdArtifact(trx, dialect, scope, artifactId, now);
+  await holdProject(trx, dialect, deps.config.visibility, artifact.project_id);
+  // Re-check membership after acquiring the project hold so a concurrent `removeMember` that
+  // committed while waiting is observed on PostgreSQL READ COMMITTED.
+  await roleIn(trx, scope, artifact.project_id);
+
   if (artifact.kind !== 'html') {
     throw forbidden(t('personalStorage.unsupported'), { reason: 'storage_unsupported' });
   }
-  const current = await getCurrentVersion(db, artifact);
+  const current = await getCurrentVersion(trx, artifact);
   if (current.id !== versionId) {
     throw forbidden(t('personalStorage.notCurrentVersion'), { reason: 'not_current_version' });
   }
-  const grant = await db
+  if (o.forWrite) {
+    await lockUser(trx, dialect, user.id);
+  }
+  const grant = await trx
     .selectFrom('artifact_storage_grants')
     .select('version_id')
     .where('user_id', '=', user.id)
     .where('artifact_id', '=', artifact.id)
+    .$if(!o.forWrite && dialect === 'postgres', (qb) => qb.forShare())
     .executeTakeFirst();
   if (grant === undefined || grant.version_id !== current.id) {
     throw forbidden(t('personalStorage.notGranted'), { reason: 'storage_not_granted' });
@@ -132,18 +151,13 @@ async function assertAuthorizedCurrentHtml(
   return { artifact };
 }
 
-/**
- * Returns the signed-in user's personal storage consent and usage status on `artifactId`.
- */
-export async function getPersonalStorageStatus(
-  deps: AppDeps,
+/** Reads consent and usage status for `artifact` inside `db` (a connection or open transaction). */
+async function readPersonalStorageStatus(
+  db: Db,
   user: UserRow,
-  artifactId: string,
-  limits: PersonalStorageLimits = PERSONAL_STORAGE_LIMITS,
+  artifact: ArtifactRow,
+  limits: PersonalStorageLimits,
 ): Promise<PersonalStorageStatus> {
-  const { db } = deps.db;
-  const scope = scopeForUser(deps, user);
-  const artifact = await getArtifact(db, scope, artifactId, deps.clock.now());
   const current =
     artifact.current_version_id === null
       ? null
@@ -193,44 +207,66 @@ export async function getPersonalStorageStatus(
 }
 
 /**
- * Records explicit user consent for `versionId` (must be the current version of an HTML artifact).
- * Existing entries stored by this user for this artifact remain accessible once granted.
+ * Returns the signed-in user's personal storage consent and usage status on `artifactId`.
+ */
+export async function getPersonalStorageStatus(
+  deps: AppDeps,
+  user: UserRow,
+  artifactId: string,
+  limits: PersonalStorageLimits = PERSONAL_STORAGE_LIMITS,
+): Promise<PersonalStorageStatus> {
+  const { db } = deps.db;
+  const scope = scopeForUser(deps, user);
+  const artifact = await getArtifact(db, scope, artifactId, deps.clock.now());
+  return readPersonalStorageStatus(db, user, artifact, limits);
+}
+
+/**
+ * Records explicit user consent for `versionId` (must be the current version of an HTML artifact)
+ * inside a locked transaction (artifact -> project -> user) so concurrent version publishes or
+ * membership removals cannot leave a grant behind for an inaccessible project or stale version.
  */
 export async function grantPersonalStorage(
   deps: AppDeps,
   user: UserRow,
   artifactId: string,
   versionId: string,
+  limits: PersonalStorageLimits = PERSONAL_STORAGE_LIMITS,
 ): Promise<PersonalStorageStatus> {
-  const { db } = deps.db;
-  const now = deps.clock.now();
+  const { db, dialect } = deps.db;
   const scope = scopeForUser(deps, user);
-  const artifact = await getArtifact(db, scope, artifactId, now);
-  if (artifact.kind !== 'html') {
-    throw forbidden(t('personalStorage.unsupported'), { reason: 'storage_unsupported' });
-  }
-  const current = await getCurrentVersion(db, artifact);
-  if (current.id !== versionId) {
-    throw conflict(t('personalStorage.versionChanged'), { current_version_id: current.id });
-  }
+  return db.transaction().execute(async (trx) => {
+    const now = deps.clock.now();
+    const artifact = await holdArtifact(trx, dialect, scope, artifactId, now);
+    await holdProject(trx, dialect, deps.config.visibility, artifact.project_id);
+    await roleIn(trx, scope, artifact.project_id);
+    if (artifact.kind !== 'html') {
+      throw forbidden(t('personalStorage.unsupported'), { reason: 'storage_unsupported' });
+    }
+    const current = await getCurrentVersion(trx, artifact);
+    if (current.id !== versionId) {
+      throw conflict(t('personalStorage.versionChanged'), { current_version_id: current.id });
+    }
+    await lockUser(trx, dialect, user.id);
 
-  await db
-    .insertInto('artifact_storage_grants')
-    .values({
-      user_id: user.id,
-      artifact_id: artifact.id,
-      version_id: current.id,
-      granted_at: now,
-    })
-    .onConflict((oc) =>
-      oc.columns(['user_id', 'artifact_id']).doUpdateSet({
+    await trx
+      .insertInto('artifact_storage_grants')
+      .values({
+        user_id: user.id,
+        artifact_id: artifact.id,
         version_id: current.id,
         granted_at: now,
-      }),
-    )
-    .execute();
+      })
+      .onConflict((oc) =>
+        oc.columns(['user_id', 'artifact_id']).doUpdateSet({
+          version_id: current.id,
+          granted_at: now,
+        }),
+      )
+      .execute();
 
-  return getPersonalStorageStatus(deps, user, artifact.id);
+    return readPersonalStorageStatus(trx, user, artifact, limits);
+  });
 }
 
 /**
@@ -243,11 +279,15 @@ export async function revokePersonalStorage(
   user: UserRow,
   artifactId: string,
 ): Promise<void> {
-  await deps.db.db
-    .deleteFrom('artifact_storage_grants')
-    .where('user_id', '=', user.id)
-    .where('artifact_id', '=', artifactId)
-    .execute();
+  const { db, dialect } = deps.db;
+  await db.transaction().execute(async (trx) => {
+    await lockUser(trx, dialect, user.id);
+    await trx
+      .deleteFrom('artifact_storage_grants')
+      .where('user_id', '=', user.id)
+      .where('artifact_id', '=', artifactId)
+      .execute();
+  });
 }
 
 /**
@@ -294,27 +334,37 @@ export async function getPersonalStorageKey(
   limits: PersonalStorageLimits = PERSONAL_STORAGE_LIMITS,
 ): Promise<PersonalStorageGetResult> {
   assertValidKey(key, limits);
-  const { db } = deps.db;
-  const { artifact } = await assertAuthorizedCurrentHtml(deps, db, user, artifactId, versionId);
-  const row = await db
-    .selectFrom('artifact_storage_entries')
-    .selectAll()
-    .where('user_id', '=', user.id)
-    .where('artifact_id', '=', artifact.id)
-    .where('key', '=', key)
-    .executeTakeFirst();
-  if (row === undefined) return { found: false, key };
-  return {
-    found: true,
-    key: row.key,
-    value: JSON.parse(row.value_json) as JsonValue,
-    revision: row.revision,
-    byte_size: row.byte_size,
-    updated_at: row.updated_at,
-  };
+  const { db, dialect } = deps.db;
+  return db.transaction().execute(async (trx) => {
+    const { artifact } = await assertAuthorizedCurrentHtmlInTrx(
+      deps,
+      trx,
+      dialect,
+      user,
+      artifactId,
+      versionId,
+      { forWrite: false },
+    );
+    const row = await trx
+      .selectFrom('artifact_storage_entries')
+      .selectAll()
+      .where('user_id', '=', user.id)
+      .where('artifact_id', '=', artifact.id)
+      .where('key', '=', key)
+      .executeTakeFirst();
+    if (row === undefined) return { found: false, key };
+    return {
+      found: true,
+      key: row.key,
+      value: JSON.parse(row.value_json) as JsonValue,
+      revision: row.revision,
+      byte_size: row.byte_size,
+      updated_at: row.updated_at,
+    };
+  });
 }
 
-/** Lists keys in lexicographical order with optional prefix and cursor pagination. */
+/** Lists keys in lexicographical order with optional case-sensitive literal prefix and cursor pagination. */
 export async function listPersonalStorageKeys(
   deps: AppDeps,
   user: UserRow,
@@ -323,8 +373,6 @@ export async function listPersonalStorageKeys(
   p: { prefix?: string; limit?: number; cursor?: string | null },
   limits: PersonalStorageLimits = PERSONAL_STORAGE_LIMITS,
 ): Promise<PersonalStorageKeyList> {
-  const { db } = deps.db;
-  const { artifact } = await assertAuthorizedCurrentHtml(deps, db, user, artifactId, versionId);
   if (
     p.prefix !== undefined &&
     (p.prefix.includes('\u0000') ||
@@ -334,36 +382,50 @@ export async function listPersonalStorageKeys(
     throw badRequest(t('personalStorage.invalidKey'), { field: 'prefix' });
   }
   const limit = Math.min(Math.max(p.limit ?? DEFAULT_KEYS_LIMIT, 1), MAX_KEYS_LIMIT);
+  const after = p.cursor != null ? decodeCursor(p.cursor, KeyCursor).k : null;
+  const { db, dialect } = deps.db;
 
-  let query = db
-    .selectFrom('artifact_storage_entries')
-    .select(['key', 'revision', 'byte_size', 'updated_at'])
-    .where('user_id', '=', user.id)
-    .where('artifact_id', '=', artifact.id);
-  if (p.prefix !== undefined && p.prefix.length > 0) {
-    // Prefix range without LIKE escaping quirks: `key >= prefix` and startsWith filter in JS/SQL.
-    // Using LIKE with escaped wildcards works identically on SQLite and PostgreSQL.
-    const escaped = p.prefix.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-    query = query.where(sql<boolean>`"key" like ${`${escaped}%`} escape '\\'`);
-  }
-  if (p.cursor != null) {
-    const after = decodeCursor(p.cursor, KeyCursor).k;
-    query = query.where('key', '>', after);
-  }
-  const rows = await query
-    .orderBy('key', 'asc')
-    .limit(limit + 1)
-    .execute();
-  const items = rows.slice(0, limit).map((row) => ({
-    key: row.key,
-    revision: row.revision,
-    byte_size: row.byte_size,
-    updated_at: row.updated_at,
-  }));
-  const last = items.at(-1);
-  const next_cursor =
-    rows.length > limit && last !== undefined ? encodeCursor({ k: last.key }) : null;
-  return { items, next_cursor };
+  return db.transaction().execute(async (trx) => {
+    const { artifact } = await assertAuthorizedCurrentHtmlInTrx(
+      deps,
+      trx,
+      dialect,
+      user,
+      artifactId,
+      versionId,
+      { forWrite: false },
+    );
+
+    let query = trx
+      .selectFrom('artifact_storage_entries')
+      .select(['key', 'revision', 'byte_size', 'updated_at'])
+      .where('user_id', '=', user.id)
+      .where('artifact_id', '=', artifact.id);
+    if (p.prefix !== undefined && p.prefix.length > 0) {
+      // `substr` + `=` matches by exact Unicode code points and is strictly case-sensitive with
+      // no wildcard interpretation on both SQLite and PostgreSQL (unlike SQLite `LIKE`, which is
+      // ASCII case-insensitive).
+      const charLen = [...p.prefix].length;
+      query = query.where(sql<boolean>`substr("key", 1, ${charLen}) = ${p.prefix}`);
+    }
+    if (after !== null) {
+      query = query.where('key', '>', after);
+    }
+    const rows = await query
+      .orderBy('key', 'asc')
+      .limit(limit + 1)
+      .execute();
+    const items = rows.slice(0, limit).map((row) => ({
+      key: row.key,
+      revision: row.revision,
+      byte_size: row.byte_size,
+      updated_at: row.updated_at,
+    }));
+    const last = items.at(-1);
+    const next_cursor =
+      rows.length > limit && last !== undefined ? encodeCursor({ k: last.key }) : null;
+    return { items, next_cursor };
+  });
 }
 
 /**
@@ -385,8 +447,15 @@ export async function setPersonalStorageKey(
 
   return db.transaction().execute(async (trx) => {
     const now = deps.clock.now();
-    await lockUser(trx, dialect, user.id);
-    const { artifact } = await assertAuthorizedCurrentHtml(deps, trx, user, artifactId, versionId);
+    const { artifact } = await assertAuthorizedCurrentHtmlInTrx(
+      deps,
+      trx,
+      dialect,
+      user,
+      artifactId,
+      versionId,
+      { forWrite: true },
+    );
 
     const existing = await trx
       .selectFrom('artifact_storage_entries')
@@ -488,8 +557,15 @@ export async function deletePersonalStorageKey(
   assertValidKey(key, limits);
   const { db, dialect } = deps.db;
   return db.transaction().execute(async (trx) => {
-    await lockUser(trx, dialect, user.id);
-    const { artifact } = await assertAuthorizedCurrentHtml(deps, trx, user, artifactId, versionId);
+    const { artifact } = await assertAuthorizedCurrentHtmlInTrx(
+      deps,
+      trx,
+      dialect,
+      user,
+      artifactId,
+      versionId,
+      { forWrite: true },
+    );
     const existing = await trx
       .selectFrom('artifact_storage_entries')
       .select('revision')

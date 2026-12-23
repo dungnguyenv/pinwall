@@ -328,4 +328,99 @@ describe.each(dialects)('personal storage domain on %s', (dialect) => {
       await sctx.close();
     }
   });
+
+  test('lists keys with strict case-sensitive literal prefix matching (%, _, backslash, emoji)', async () => {
+    const a1 = await publishHtml('<h1>Prefix</h1>');
+    await grantPersonalStorage(ctx.deps, alice, a1.artifact.id, a1.version.id);
+    for (const key of ['Apple', 'apple', 'a_b', 'aXb', 'a%b', 'aZb', 'a\\b', '😀one', '😀two']) {
+      await setPersonalStorageKey(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+        key,
+        value: true,
+      });
+    }
+
+    const upper = await listPersonalStorageKeys(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+      prefix: 'A',
+    });
+    expect(upper.items.map((i) => i.key)).toEqual(['Apple']);
+
+    const lower = await listPersonalStorageKeys(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+      prefix: 'a',
+    });
+    expect(lower.items.map((i) => i.key)).toEqual(['a%b', 'aXb', 'aZb', 'a\\b', 'a_b', 'apple']);
+
+    const underscore = await listPersonalStorageKeys(
+      ctx.deps,
+      alice,
+      a1.artifact.id,
+      a1.version.id,
+      { prefix: 'a_' },
+    );
+    expect(underscore.items.map((i) => i.key)).toEqual(['a_b']);
+
+    const percent = await listPersonalStorageKeys(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+      prefix: 'a%',
+    });
+    expect(percent.items.map((i) => i.key)).toEqual(['a%b']);
+
+    const slash = await listPersonalStorageKeys(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+      prefix: 'a\\',
+    });
+    expect(slash.items.map((i) => i.key)).toEqual(['a\\b']);
+
+    const emoji = await listPersonalStorageKeys(ctx.deps, alice, a1.artifact.id, a1.version.id, {
+      prefix: '😀',
+    });
+    expect(emoji.items.map((i) => i.key)).toEqual(['😀one', '😀two']);
+  });
+
+  test('serializes concurrent grant, publish, revoke and membership removal without stale access', async () => {
+    const sctx = await spacesContext(dialect, 'personal');
+    try {
+      const fx = await spacesFixture(sctx);
+      // Race granting v2 against removing V from the project: whichever runs second must leave
+      // V with no lingering grant once removal finishes.
+      await Promise.allSettled([
+        grantPersonalStorage(sctx.deps, fx.people.V.user, fx.ids.p, fx.ids.pV2),
+        removeMember(
+          sctx.deps,
+          scopeForUser(sctx.deps, fx.people.A.user),
+          fx.ids.P,
+          fx.people.V.user.id,
+        ),
+      ]);
+      const lingering = await sctx.deps.db.db
+        .selectFrom('artifact_storage_grants')
+        .select('version_id')
+        .where('user_id', '=', fx.people.V.user.id)
+        .where('artifact_id', '=', fx.ids.p)
+        .execute();
+      expect(lingering).toEqual([]);
+      await expect(
+        getPersonalStorageKey(sctx.deps, fx.people.V.user, fx.ids.p, fx.ids.pV2, 'k'),
+      ).rejects.toMatchObject({ status: 404 });
+
+      // Race reading under an old grant against publishing a new version: once v3 is published,
+      // reads referencing v2 must fail with 403 and never read data through the old version.
+      await grantPersonalStorage(sctx.deps, fx.people.A.user, fx.ids.p, fx.ids.pV2);
+      await setPersonalStorageKey(sctx.deps, fx.people.A.user, fx.ids.p, fx.ids.pV2, {
+        key: 'k',
+        value: 'from-v2',
+      });
+      await publishFiles(
+        sctx,
+        fx.people.A.user,
+        { 'index.html': '<h1>v3</h1>' },
+        { kind: 'new_version', artifactId: fx.ids.p, expectedVersionId: fx.ids.pV2 },
+      );
+      await expect(
+        getPersonalStorageKey(sctx.deps, fx.people.A.user, fx.ids.p, fx.ids.pV2, 'k'),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        listPersonalStorageKeys(sctx.deps, fx.people.A.user, fx.ids.p, fx.ids.pV2, {}),
+      ).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await sctx.close();
+    }
+  });
 });

@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono } from '@hono/zod-openapi';
 import {
   ErrorBody,
   type JsonValue,
+  PERSONAL_STORAGE_USER_HEADER,
   PersonalStorageClearResult,
   PersonalStorageDeleteRequest,
   PersonalStorageDeleteResult,
@@ -31,7 +32,7 @@ import {
   revokePersonalStorage,
   setPersonalStorageKey,
 } from '../domain/personal-storage.ts';
-import { payloadTooLarge } from '../lib/errors.ts';
+import { forbidden, payloadTooLarge } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam } from './pagination.ts';
@@ -49,7 +50,21 @@ const storageWriteBodyLimit: MiddlewareHandler = bodyLimit({
   },
 });
 
-const sessionOnly: MiddlewareHandler<AppEnv>[] = [requireSession];
+/**
+ * Rejects requests whose `X-Pinwall-Expected-User` header is missing or disagrees with the active
+ * session cookie's user. Protects against a user switching accounts in another tab while an older
+ * viewer or Settings tab still sends cookie-authenticated storage requests. The header is strictly
+ * a verification check and never selects the storage scope.
+ */
+const requireExpectedUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const expected = c.req.header(PERSONAL_STORAGE_USER_HEADER);
+  if (expected === undefined || expected !== authOf(c).user.id) {
+    throw forbidden(t('personalStorage.accountMismatch'), { reason: 'account_mismatch' });
+  }
+  await next();
+};
+
+const sessionOnly: MiddlewareHandler<AppEnv>[] = [requireSession, requireExpectedUser];
 const sessionSecurity: Record<string, string[]>[] = [{ session: [] }];
 const sessionErrors = {
   401: error('Not signed in'),
