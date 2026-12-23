@@ -6,7 +6,11 @@ import {
 import { z } from 'zod';
 import { getArtifact } from '../../domain/artifacts.ts';
 import { scopeForUser } from '../../domain/spaces.ts';
-import { executeVersionCleanup, previewVersionCleanup } from '../../domain/version-cleanup.ts';
+import {
+  executeVersionCleanup,
+  type PreviewCleanupInput,
+  previewVersionCleanup,
+} from '../../domain/version-cleanup.ts';
 import { badRequest } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
@@ -111,31 +115,30 @@ export const versionTools: ToolModule = (server, ctx) => {
       annotations: READ_ONLY,
     },
     runTool(ctx, async (a: z.output<typeof PreviewCleanupIn>) => {
-      if ((a.versions !== undefined) === (a.keep_recent !== undefined)) {
+      let input: PreviewCleanupInput;
+      if (a.versions !== undefined && a.keep_recent === undefined) {
+        input = {
+          mode: 'versions',
+          numbers: a.versions,
+          allowOpenComments: a.allow_open_comments,
+          allowPinnedShares: a.allow_pinned_shares,
+        };
+      } else if (a.keep_recent !== undefined && a.versions === undefined) {
+        input = {
+          mode: 'keep_recent',
+          keepRecent: a.keep_recent,
+          allowOpenComments: a.allow_open_comments,
+          allowPinnedShares: a.allow_pinned_shares,
+          limit: a.limit,
+          cursor: a.cursor ?? null,
+        };
+      } else {
+        // Triggered when caller supplies both `versions` and `keep_recent` or omits both.
         throw badRequest(t('version.cleanup.badNumbers'), { field: 'versions' });
       }
       const scope = scopeForUser(deps, auth.user);
       const artifact = await getArtifact(deps.db.db, scope, a.artifact_id, deps.clock.now());
-      const preview = await previewVersionCleanup(
-        deps,
-        auth,
-        a.artifact_id,
-        a.versions !== undefined
-          ? {
-              mode: 'versions',
-              numbers: a.versions,
-              allowOpenComments: a.allow_open_comments,
-              allowPinnedShares: a.allow_pinned_shares,
-            }
-          : {
-              mode: 'keep_recent',
-              keepRecent: a.keep_recent ?? 1,
-              allowOpenComments: a.allow_open_comments,
-              allowPinnedShares: a.allow_pinned_shares,
-              limit: a.limit,
-              cursor: a.cursor ?? null,
-            },
-      );
+      const preview = await previewVersionCleanup(deps, auth, a.artifact_id, input);
 
       const lines: string[] = [
         t('mcp.versions.previewHeader', {

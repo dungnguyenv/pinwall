@@ -119,13 +119,25 @@ function normalizeNumbers(numbers: readonly number[]): number[] {
 }
 
 interface ImpactSnapshot {
-  counts: Map<string, VersionImpactCounts>;
+  /** Returns counts for a version id loaded into this snapshot; throws on an invariant violation. */
+  countsFor(versionId: string): VersionImpactCounts;
   /**
    * Computes a deterministic SHA-256 fingerprint over every comment (roots, replies, bodies,
    * edit/resolve state) and pinned share link (effective active state at `now`) belonging to
    * `selectedVersionIds`. Never exposes comment bodies or share tokens outside the server.
    */
   digestFor(selectedVersionIds: readonly string[]): string;
+}
+
+function requireCounts(
+  counts: ReadonlyMap<string, VersionImpactCounts>,
+  versionId: string,
+): VersionImpactCounts {
+  const entry = counts.get(versionId);
+  if (entry === undefined) {
+    throw new Error(`Missing version cleanup impact counts for version ${versionId}`);
+  }
+  return entry;
 }
 
 /**
@@ -149,7 +161,7 @@ async function loadImpactSnapshot(
   }
   if (versionIds.length === 0) {
     return {
-      counts,
+      countsFor: (id) => requireCounts(counts, id),
       digestFor: () => createHash('sha256').update('empty').digest('base64url'),
     };
   }
@@ -174,16 +186,16 @@ async function loadImpactSnapshot(
     .execute();
 
   for (const row of commentRows) {
+    // Only thread roots (`parent_id === null`) contribute to open/resolved thread counts; replies
+    // are still hashed into `digestFor` below.
     if (row.parent_id !== null) continue;
-    const entry = counts.get(row.version_id);
-    // `where('version_id', 'in', versionIds)` guarantees every row's version_id was seeded in `counts`.
-    if (entry === undefined) continue;
+    const entry = requireCounts(counts, row.version_id);
     if (row.status === 'open') entry.openThreads += 1;
     else entry.resolvedThreads += 1;
   }
 
   // Only pinned share links (`version_id` is non-null). Follow-latest links (`version_id` is null)
-  // are never touched by historical version cleanup.
+  // are never matched by `IN (...)` and are never touched by historical version cleanup.
   const shareRows = await db
     .selectFrom('share_links')
     .select(['id', 'version_id', 'revoked_at', 'expires_at', 'allow_comments'])
@@ -193,19 +205,19 @@ async function loadImpactSnapshot(
     .execute();
 
   const annotatedShares = shareRows.map((row) => {
-    const active = row.revoked_at === null && (row.expires_at === null || row.expires_at > now);
-    if (row.version_id !== null) {
-      const entry = counts.get(row.version_id);
-      if (entry !== undefined) {
-        entry.totalPinnedShares += 1;
-        if (active) entry.activePinnedShares += 1;
-      }
+    const versionId = row.version_id;
+    if (versionId === null) {
+      throw new Error(`Pinned share link query returned null version_id for share ${row.id}`);
     }
-    return { row, active };
+    const active = row.revoked_at === null && (row.expires_at === null || row.expires_at > now);
+    const entry = requireCounts(counts, versionId);
+    entry.totalPinnedShares += 1;
+    if (active) entry.activePinnedShares += 1;
+    return { row, versionId, active };
   });
 
   return {
-    counts,
+    countsFor: (id) => requireCounts(counts, id),
     digestFor(selectedVersionIds: readonly string[]): string {
       const selected = new Set(selectedVersionIds);
       const hash = createHash('sha256');
@@ -229,11 +241,11 @@ async function loadImpactSnapshot(
         hash.update('\n');
       }
       hash.update('s:');
-      for (const { row, active } of annotatedShares) {
-        if (row.version_id === null || !selected.has(row.version_id)) continue;
+      for (const { row, versionId, active } of annotatedShares) {
+        if (!selected.has(versionId)) continue;
         hash.update(
           JSON.stringify([
-            row.version_id,
+            versionId,
             row.id,
             row.revoked_at,
             row.expires_at,
@@ -279,8 +291,8 @@ async function computeUniqueBlobBytes(
         ),
       ),
     )
-    .executeTakeFirst();
-  return Number(row?.bytes ?? 0);
+    .executeTakeFirstOrThrow();
+  return Number(row.bytes);
 }
 
 /**
@@ -297,8 +309,8 @@ async function selectCandidates(
     .selectFrom('versions')
     .select(sql<number>`count(*)`.as('cnt'))
     .where('artifact_id', '=', artifact.id)
-    .executeTakeFirst();
-  const totalVersions = Number(totalRow?.cnt ?? 0);
+    .executeTakeFirstOrThrow();
+  const totalVersions = Number(totalRow.cnt);
 
   if (input.mode === 'versions') {
     const numbers = normalizeNumbers(input.numbers);
@@ -336,9 +348,13 @@ async function selectCandidates(
     .orderBy('number', 'desc')
     .limit(input.keepRecent)
     .execute();
-  const oldestKept = kept.at(-1);
-  if (kept.length < input.keepRecent || oldestKept === undefined) {
+  // Triggered when the artifact has <= `keepRecent` surviving versions (nothing older to prune).
+  if (kept.length < input.keepRecent) {
     return { candidates: [], totalVersions, nextCursor: null };
+  }
+  const oldestKept = kept[kept.length - 1];
+  if (oldestKept === undefined) {
+    throw new Error('Expected at least one kept version when kept.length >= keepRecent >= 1');
   }
 
   let query = db
@@ -392,12 +408,7 @@ export async function previewVersionCleanup(
   const targetVersionIds: string[] = [];
 
   for (const v of candidates) {
-    const c = snapshot.counts.get(v.id) ?? {
-      openThreads: 0,
-      resolvedThreads: 0,
-      activePinnedShares: 0,
-      totalPinnedShares: 0,
-    };
+    const c = snapshot.countsFor(v.id);
     const reasons: VersionCleanupProtectReason[] = [];
     if (v.id === current.id) reasons.push('current');
     const publishedBy = seesAll(scope) ? artifact.created_by : v.created_by;
@@ -526,8 +537,8 @@ export async function executeVersionCleanup(
       .selectFrom('versions')
       .select(sql<number>`count(*)`.as('cnt'))
       .where('artifact_id', '=', artifact.id)
-      .executeTakeFirst();
-    const totalVersions = Number(totalRow?.cnt ?? 0);
+      .executeTakeFirstOrThrow();
+    const totalVersions = Number(totalRow.cnt);
     if (totalVersions - rows.length < 1) {
       throw conflict(t('version.cleanup.currentProtected'));
     }
@@ -544,8 +555,7 @@ export async function executeVersionCleanup(
     let openThreadCount = 0;
     let activePinnedShareCount = 0;
     for (const id of targetIds) {
-      const c = snapshot.counts.get(id);
-      if (c === undefined) continue;
+      const c = snapshot.countsFor(id);
       openThreadCount += c.openThreads;
       activePinnedShareCount += c.activePinnedShares;
     }

@@ -183,7 +183,7 @@ async function readPersonalStorageStatus(
     ])
     .where('user_id', '=', user.id)
     .where('artifact_id', '=', artifact.id)
-    .executeTakeFirst();
+    .executeTakeFirstOrThrow();
 
   const supported = artifact.kind === 'html';
   const currentId = current?.id ?? null;
@@ -197,8 +197,8 @@ async function readPersonalStorageStatus(
     granted_version_id: grantedId,
     granted_version_number: grant?.version_number ?? null,
     granted_for_current: supported && currentId !== null && grantedId === currentId,
-    entry_count: Number(agg?.entry_count ?? 0),
-    used_bytes: Number(agg?.used_bytes ?? 0),
+    entry_count: Number(agg.entry_count),
+    used_bytes: Number(agg.used_bytes),
     max_bytes: limits.maxBytesPerArtifact,
     max_keys: limits.maxKeysPerArtifact,
     max_value_bytes: limits.maxValueBytes,
@@ -309,15 +309,15 @@ export async function clearArtifactPersonalStorage(
       ])
       .where('user_id', '=', user.id)
       .where('artifact_id', '=', artifactId)
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
     await trx
       .deleteFrom('artifact_storage_entries')
       .where('user_id', '=', user.id)
       .where('artifact_id', '=', artifactId)
       .execute();
     return {
-      deleted_keys: Number(agg?.cnt ?? 0),
-      freed_bytes: Number(agg?.bytes ?? 0),
+      deleted_keys: Number(agg.cnt),
+      freed_bytes: Number(agg.bytes),
     };
   });
 }
@@ -478,17 +478,17 @@ export async function setPersonalStorageKey(
       ])
       .where('user_id', '=', user.id)
       .where('artifact_id', '=', artifact.id)
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
     const userAgg = await trx
       .selectFrom('artifact_storage_entries')
       .select(sql<number>`coalesce(sum(byte_size), 0)`.as('bytes'))
       .where('user_id', '=', user.id)
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
 
     const oldBytes = existing?.byte_size ?? 0;
-    const nextArtKeys = Number(artAgg?.cnt ?? 0) + (existing === undefined ? 1 : 0);
-    const nextArtBytes = Number(artAgg?.bytes ?? 0) - oldBytes + byteSize;
-    const nextUserBytes = Number(userAgg?.bytes ?? 0) - oldBytes + byteSize;
+    const nextArtKeys = Number(artAgg.cnt) + (existing === undefined ? 1 : 0);
+    const nextArtBytes = Number(artAgg.bytes) - oldBytes + byteSize;
+    const nextUserBytes = Number(userAgg.bytes) - oldBytes + byteSize;
 
     if (nextArtKeys > limits.maxKeysPerArtifact) {
       throw new AppError(

@@ -22,7 +22,11 @@ import type { VersionFileRow, VersionRow } from '../db/schema.ts';
 import { getArtifact } from '../domain/artifacts.ts';
 import { deleteVersion } from '../domain/deletion.ts';
 import { scopeOf } from '../domain/spaces.ts';
-import { executeVersionCleanup, previewVersionCleanup } from '../domain/version-cleanup.ts';
+import {
+  executeVersionCleanup,
+  type PreviewCleanupInput,
+  previewVersionCleanup,
+} from '../domain/version-cleanup.ts';
 import {
   getPublishers,
   getVersionByNumber,
@@ -31,6 +35,8 @@ import {
   publisherOf,
   restoreVersion,
 } from '../domain/versions.ts';
+import { badRequest } from '../lib/errors.ts';
+import { t } from '../lib/i18n.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam, ListQuery, VersionNumber } from './pagination.ts';
 
@@ -337,26 +343,29 @@ export function registerVersionRoutes(api: OpenAPIHono<AppEnv>): void {
   api.openapi(cleanupPreviewRoute, async (c) => {
     const { id } = c.req.valid('param');
     const body = c.req.valid('json');
-    const preview = await previewVersionCleanup(
-      c.var.deps,
-      authOf(c),
-      id,
-      body.numbers !== undefined
-        ? {
-            mode: 'versions',
-            numbers: body.numbers,
-            allowOpenComments: body.allow_open_comments,
-            allowPinnedShares: body.allow_pinned_shares,
-          }
-        : {
-            mode: 'keep_recent',
-            keepRecent: body.keep_recent ?? 1,
-            allowOpenComments: body.allow_open_comments,
-            allowPinnedShares: body.allow_pinned_shares,
-            limit: body.limit,
-            cursor: body.cursor ?? null,
-          },
-    );
+    let input: PreviewCleanupInput;
+    if (body.numbers !== undefined) {
+      input = {
+        mode: 'versions',
+        numbers: body.numbers,
+        allowOpenComments: body.allow_open_comments,
+        allowPinnedShares: body.allow_pinned_shares,
+      };
+    } else if (body.keep_recent !== undefined) {
+      input = {
+        mode: 'keep_recent',
+        keepRecent: body.keep_recent,
+        allowOpenComments: body.allow_open_comments,
+        allowPinnedShares: body.allow_pinned_shares,
+        limit: body.limit,
+        cursor: body.cursor ?? null,
+      };
+    } else {
+      // Unreachable after `VersionCleanupPreviewRequest.superRefine`; reject explicitly instead of
+      // falling back to a default `keep_recent` that could target unintended versions.
+      throw badRequest(t('version.cleanup.badNumbers'), { field: 'numbers' });
+    }
+    const preview = await previewVersionCleanup(c.var.deps, authOf(c), id, input);
     return c.json(preview, 200, noStore);
   });
 
