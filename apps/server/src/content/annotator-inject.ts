@@ -1,6 +1,7 @@
+import { STORAGE_META_NAME } from '@pinwall/shared';
 import { Parser } from 'htmlparser2';
 import type { HtmlTransform } from './hooks.ts';
-import { hasStorageOptInMeta, storageSdkTag } from './storage-sdk.ts';
+import { storageSdkTag } from './storage-sdk.ts';
 
 /**
  * The annotator's script element, verbatim (roadmap, Security model). `baseUrl` is a grant's base
@@ -64,12 +65,22 @@ const CSP = 'content-security-policy';
  * of `<noscript>` (text when scripts run) and `<template>` (inert) are passed over. With nothing
  * found, the tag goes after a UTF-8 BOM, else at byte 0.
  */
-export function injectionOffset(html: Buffer): number | null {
+interface HeadScan {
+  offset: number | null;
+  storageOptIn: boolean;
+}
+
+/**
+ * Scans the HTML head once to find both the script injection offset and whether the document
+ * explicitly opts into personal storage via `<meta name="pinwall-storage" content="1">`.
+ */
+function scanHead(html: Buffer): HeadScan {
   const utf16 = (html[0] === 0xff && html[1] === 0xfe) || (html[0] === 0xfe && html[1] === 0xff);
-  if (utf16) return null;
+  if (utf16) return { offset: null, storageOptIn: false };
   const start = html[0] === 0xef && html[1] === 0xbb && html[2] === 0xbf ? 3 : 0;
 
   let found = 0;
+  let storageOptIn = false;
   let headEnded = false;
   /** The open element whose content is text to the browser, if any. */
   let textElement: string | null = null;
@@ -93,11 +104,17 @@ export function injectionOffset(html: Buffer): number | null {
           skipped = { name, depth: 1 };
         } else if (TEXT_ELEMENTS.has(name)) {
           textElement = name;
-        } else if (
-          name === 'html' ||
-          name === 'head' ||
-          (name === 'meta' && attribs['http-equiv']?.toLowerCase() === CSP)
-        ) {
+        } else if (name === 'meta') {
+          if (attribs['http-equiv']?.toLowerCase() === CSP) {
+            found = parser.endIndex + 1;
+          }
+          if (
+            attribs.name?.trim().toLowerCase() === STORAGE_META_NAME &&
+            attribs.content?.trim() === '1'
+          ) {
+            storageOptIn = true;
+          }
+        } else if (name === 'html' || name === 'head') {
           found = parser.endIndex + 1;
         }
       },
@@ -124,8 +141,12 @@ export function injectionOffset(html: Buffer): number | null {
   for (let at = start; at < limit && !headEnded; at += SCAN_CHUNK_BYTES) {
     parser.write(html.toString('latin1', at, Math.min(limit, at + SCAN_CHUNK_BYTES)));
   }
-  if (!headEnded && limit < html.length) return null;
-  return start + found;
+  if (!headEnded && limit < html.length) return { offset: null, storageOptIn: false };
+  return { offset: start + found, storageOptIn };
+}
+
+export function injectionOffset(html: Buffer): number | null {
+  return scanHead(html).offset;
 }
 
 /**
@@ -135,13 +156,13 @@ export function injectionOffset(html: Buffer): number | null {
  * `<meta name="pinwall-storage" content="1">` also receive the isolated `storageSdkTag(baseUrl)`.
  */
 export const injectAnnotator: HtmlTransform = (html, { grant, baseUrl }) => {
-  const at = injectionOffset(html);
+  const { offset: at, storageOptIn } = scanHead(html);
   if (at === null) return html;
   const includeStorage =
+    storageOptIn &&
     grant.mode === 'review' &&
     grant.user_id !== null &&
-    grant.share_link_id === null &&
-    hasStorageOptInMeta(html);
+    grant.share_link_id === null;
   const injected = includeStorage
     ? `${annotatorTag(baseUrl)}${storageSdkTag(baseUrl)}`
     : annotatorTag(baseUrl);
