@@ -24,6 +24,7 @@ export const RATE_RULES: {
   memberLookup: RateRule;
   comment: RateRule;
   mcpRead: RateRule;
+  personalStorageWrite: RateRule;
 } = {
   setup: { name: 'setup', limit: 10, windowMs: 900_000 },
   password: { name: 'password', limit: 10, windowMs: 900_000 },
@@ -48,6 +49,8 @@ export const RATE_RULES: {
   comment: { name: 'comment', limit: 60, windowMs: 600_000 },
   /** `read_file` calls over MCP, per person: every call counts, refused ones too. */
   mcpRead: { name: 'mcp-read', limit: 600, windowMs: 3_600_000 },
+  /** Personal storage writes and deletes per user, to stop runaway artifact scripts. */
+  personalStorageWrite: { name: 'personal-storage-write', limit: 120, windowMs: 60_000 },
 };
 
 /**

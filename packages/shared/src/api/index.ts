@@ -13,6 +13,7 @@ export * from './folders.ts';
 export * from './members.ts';
 export * from './oauth-consent.ts';
 export * from './passkeys.ts';
+export * from './personal-storage.ts';
 export * from './projects.ts';
 export * from './publish.ts';
 export * from './setup.ts';

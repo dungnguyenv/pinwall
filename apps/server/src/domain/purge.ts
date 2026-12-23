@@ -3,6 +3,7 @@ import type { AppDeps } from '../deps.ts';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { purgeArtifactOf } from './deletion.ts';
+import { clearAllUserPersonalStorage } from './personal-storage.ts';
 import { SYSTEM_SCOPE, type SystemScope } from './spaces.ts';
 
 /** How many times a purge goes over a project: once, and again for each publish that slipped in. */
@@ -49,6 +50,7 @@ export async function purgeSpace(
       if (pass === MAX_PASSES) throw conflict(t('purge.busy'));
     }
   }
+  await clearAllUserPersonalStorage(db, userId);
   return { projects, artifacts };
 }
 

@@ -40,6 +40,8 @@ export const BACKUP_TABLES = [
   'saved_shares',
   'content_grants',
   'comments',
+  'artifact_storage_grants',
+  'artifact_storage_entries',
   'tombstones',
 ] as const;
 
@@ -69,6 +71,8 @@ export const TABLE_KEYS: Record<BackupTable, readonly string[]> = {
   saved_shares: ['user_id', 'share_link_id'],
   content_grants: ['token'],
   comments: ['id'],
+  artifact_storage_grants: ['user_id', 'artifact_id'],
+  artifact_storage_entries: ['user_id', 'artifact_id', 'key'],
   tombstones: ['kind', 'key'],
 };
 
@@ -81,6 +85,8 @@ export const TABLE_SINCE: Partial<Record<BackupTable, string>> = {
   instance_settings: '0003_spaces',
   folders: '0005_folders',
   saved_shares: '0006_saved_shares',
+  artifact_storage_grants: '0008_personal_storage',
+  artifact_storage_entries: '0008_personal_storage',
 };
 
 /**

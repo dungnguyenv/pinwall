@@ -11,6 +11,7 @@ import { recordView } from '../../src/domain/artifacts.ts';
 import { BACKUP_LEASE } from '../../src/domain/blobs.ts';
 import { addReply, type CommentActor, createThread } from '../../src/domain/comments.ts';
 import { deleteArtifact } from '../../src/domain/deletion.ts';
+import { grantPersonalStorage, setPersonalStorageKey } from '../../src/domain/personal-storage.ts';
 import { createProject } from '../../src/domain/projects.ts';
 import { saveShare } from '../../src/domain/saved-shares.ts';
 import { createShareLink } from '../../src/domain/shares.ts';
@@ -155,6 +156,11 @@ export async function seedInstallation(ctx: TestContext): Promise<Seeded> {
   );
   await recordView(deps, owner.id, artifactId);
   await createGrant(deps, { versionId: second.version.id, mode: 'review', user: owner });
+  await grantPersonalStorage(deps, owner, artifactId, second.version.id);
+  await setPersonalStorageKey(deps, owner, artifactId, second.version.id, {
+    key: 'prefs',
+    value: { theme: 'dark', pinned: null },
+  });
 
   const deleted = await publishFiles(ctx, owner, { 'index.html': '<p>Bản nháp bỏ đi</p>' });
   await deleteArtifact(deps, { user: owner, via: 'session' }, deleted.artifact.id);

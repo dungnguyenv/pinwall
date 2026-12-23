@@ -24,6 +24,7 @@ const ALL_MIGRATIONS = [
   '0005_folders',
   '0006_saved_shares',
   '0007_artifact_action',
+  '0008_personal_storage',
 ];
 
 type Rows = { [K in keyof Database]: Required<Insertable<Database[K]>>[] };
@@ -299,6 +300,20 @@ function graph(): Rows {
       { project_id: 'prj_1', user_id: user, role: 'editor', added_by: owner, created_at: T },
     ],
     instance_settings: [{ key: 'visibility.last', value: 'personal', updated_at: T }],
+    artifact_storage_grants: [
+      { user_id: user, artifact_id: 'art_1', version_id: 'ver_2', granted_at: T },
+    ],
+    artifact_storage_entries: [
+      {
+        user_id: user,
+        artifact_id: 'art_1',
+        key: 'progress',
+        value_json: '{"step":1}',
+        byte_size: 18,
+        revision: 1,
+        updated_at: T,
+      },
+    ],
   };
 }
 

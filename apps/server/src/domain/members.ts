@@ -11,6 +11,7 @@ import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { revokeUploadSessionsFor } from '../publish/sessions.ts';
 import { endShareLinkStreams, recheckViewerStreams } from './live.ts';
+import { revokeProjectPersonalStorageGrants } from './personal-storage.ts';
 import { revokeProjectShareLinksOf } from './shares.ts';
 import {
   assertCan,
@@ -191,6 +192,7 @@ export async function endProjectAccess(
 ): Promise<EndedAccess> {
   const linkIds = await revokeProjectShareLinksOf(trx, userId, projectId, now);
   await revokeProjectGrants(trx, userId, projectId, now);
+  await revokeProjectPersonalStorageGrants(trx, userId, projectId);
   const artifacts = await trx
     .selectFrom('artifacts')
     .select('id')

@@ -18,6 +18,7 @@ import { registerFolderRoutes } from './folders.ts';
 import { registerMeRoutes } from './me.ts';
 import { registerMemberRoutes } from './members.ts';
 import { registerOAuthConsentRoutes } from './oauth-consent.ts';
+import { registerPersonalStorageRoutes } from './personal-storage.ts';
 import { registerProjectRoutes } from './projects.ts';
 import { registerPublishRoutes } from './publish.ts';
 import { registerSetupRoutes } from './setup.ts';
@@ -97,6 +98,7 @@ export function buildApiRouter(opts: { uploadIdleTimeoutMs?: number } = {}): Ope
   registerSharePublicRoutes(api);
   registerEventRoutes(api);
   registerOAuthConsentRoutes(api);
+  registerPersonalStorageRoutes(api);
 
   return api;
 }

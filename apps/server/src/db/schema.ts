@@ -34,6 +34,8 @@ export interface Database {
   tombstones: TombstonesTable;
   project_members: ProjectMembersTable;
   instance_settings: InstanceSettingsTable;
+  artifact_storage_grants: ArtifactStorageGrantsTable;
+  artifact_storage_entries: ArtifactStorageEntriesTable;
 }
 
 /** Set on insert and never updated: primary keys and creation times. */
@@ -357,6 +359,25 @@ export interface InstanceSettingsTable {
   updated_at: number;
 }
 
+/** Explicit per-user, per-artifact consent for personal storage, bound to one version (`0008_personal_storage`). */
+export interface ArtifactStorageGrantsTable {
+  user_id: Fixed<string>;
+  artifact_id: Fixed<string>;
+  version_id: string;
+  granted_at: number;
+}
+
+/** Per-user, per-artifact JSON KV entries (`0008_personal_storage`). */
+export interface ArtifactStorageEntriesTable {
+  user_id: Fixed<string>;
+  artifact_id: Fixed<string>;
+  key: Fixed<string>;
+  value_json: string;
+  byte_size: number;
+  revision: number;
+  updated_at: number;
+}
+
 export type UserRow = Selectable<UsersTable>;
 export type PasswordCredentialRow = Selectable<PasswordCredentialsTable>;
 export type PasskeyRow = Selectable<PasskeysTable>;
@@ -380,3 +401,5 @@ export type LeaseRow = Selectable<LeasesTable>;
 export type TombstoneRow = Selectable<TombstonesTable>;
 export type ProjectMemberRow = Selectable<ProjectMembersTable>;
 export type InstanceSettingRow = Selectable<InstanceSettingsTable>;
+export type ArtifactStorageGrantRow = Selectable<ArtifactStorageGrantsTable>;
+export type ArtifactStorageEntryRow = Selectable<ArtifactStorageEntriesTable>;
