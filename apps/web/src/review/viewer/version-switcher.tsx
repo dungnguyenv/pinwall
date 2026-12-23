@@ -15,12 +15,8 @@ import {
   MenuTrigger,
   Skeleton,
 } from '../../ui/index.ts';
+import { versionBy } from '../version-by.ts';
 import { keysOf } from './shortcuts.ts';
-
-/** Who made a version, in words: the version records the publisher's id and how it came in. */
-function byLine(v: VersionSummary, meId: string): string {
-  return `web.review.versionBy.${v.created_by === meId ? 'mine' : 'other'}.${v.source}`;
-}
 
 /**
  * The version chip of the top bar and its menu: a step to the older and the
@@ -153,10 +149,11 @@ function VersionItems({
                 </span>
                 {v.is_current ? <Badge tone="accent">{t('web.review.current')}</Badge> : null}
               </span>
-              <span className="truncate text-fg-muted text-sm">
+              {/* It wraps, so a long name does not hide how the version came in. */}
+              <span className="text-fg-muted text-sm [overflow-wrap:anywhere]">
                 {t('web.review.versionMeta', {
                   time: formatRelativeTime(v.created_at),
-                  by: t(byLine(v, meId)),
+                  by: versionBy(t, v, meId),
                 })}
               </span>
               {v.message ? (

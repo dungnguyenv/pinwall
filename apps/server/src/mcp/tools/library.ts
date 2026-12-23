@@ -1,4 +1,4 @@
-import type { ArtifactSummary } from '@pinwall/shared';
+import type { ArtifactSummary, VersionPublisher } from '@pinwall/shared';
 import { z } from 'zod';
 import { toArtifactSummary } from '../../api/artifacts.ts';
 import { type SpaceFields, spaceFieldsOf } from '../../api/projects.ts';
@@ -18,9 +18,11 @@ import { serverEditsOf } from '../../domain/server-edits.ts';
 import { defaultProjectFor, type Scope, scopeForUser, seesAll } from '../../domain/spaces.ts';
 import {
   getCurrentVersion,
+  getPublishers,
   getVersionsById,
   listVersionFiles,
   listVersions,
+  publisherOf,
 } from '../../domain/versions.ts';
 import { badRequest, notFound } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
@@ -138,13 +140,18 @@ function toArtifactOut(summary: ArtifactSummary): ArtifactOut {
   };
 }
 
-function toVersionOut(row: VersionRow, currentVersionId: string | null): VersionOut {
+function toVersionOut(
+  row: VersionRow,
+  currentVersionId: string | null,
+  publishers: ReadonlyMap<string, VersionPublisher>,
+): VersionOut {
   return {
     id: row.id,
     number: row.number,
     file_count: row.file_count,
     total_bytes: row.total_bytes,
     source: row.source,
+    publisher: publisherOf(publishers, row),
     message: row.message,
     created_at: row.created_at,
     is_current: row.id === currentVersionId,
@@ -271,6 +278,16 @@ function editsText(paths: readonly string[]): string {
   });
 }
 
+/** Who published a version, after how it came in: their name and id, or the id alone. */
+function publisherText(publisher: VersionPublisher | null): string {
+  if (publisher === null) return t('mcp.version.publisherGone');
+  // A name is data: the person chose it.
+  const name = flatten(publisher.name ?? '').trim();
+  return name === ''
+    ? t('mcp.version.publisherUnnamed', { id: publisher.id })
+    : t('mcp.version.publisher', { name, id: publisher.id });
+}
+
 /** The line of `get_artifact` for one version: its number and id first. */
 function versionLine(v: VersionOut): string {
   return t('mcp.version.item', {
@@ -280,6 +297,7 @@ function versionLine(v: VersionOut): string {
     count: v.file_count,
     size: formatBytes(v.total_bytes),
     source: v.source,
+    publisher: publisherText(v.publisher),
     created: new Date(v.created_at).toISOString(),
     edits: editsText(v.server_edits),
     message: messageText(v.message),
@@ -495,8 +513,9 @@ export const libraryTools: ToolModule = (server, ctx) => {
         limit: a.versions_limit,
         cursor: null,
       });
+      const publishers = await getPublishers(deps.db.db, page.items);
       const artifact = { ...toArtifactOut(summary), raw_url: summary.links.raw };
-      const versions = page.items.map((v) => toVersionOut(v, page.currentVersionId));
+      const versions = page.items.map((v) => toVersionOut(v, page.currentVersionId, publishers));
 
       const current = artifact.current_version;
       return [

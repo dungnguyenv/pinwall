@@ -7,7 +7,14 @@ import i18n from '../../i18n.ts';
 import { simFrame } from '../../test/annotator-sim.ts';
 import { fx } from '../../test/fixtures.ts';
 import { renderRoute, setViewport } from '../../test/render.tsx';
-import { grantUrl, quoteOf, reviewer, serveReview, threadOn } from '../../test/review.ts';
+import {
+  grantUrl,
+  quoteOf,
+  reviewer,
+  serveReview,
+  threadOn,
+  versionOf,
+} from '../../test/review.ts';
 import { API, apiError, server } from '../../test/server.ts';
 import { CONTENT_SANDBOX } from '../frame/sandbox.ts';
 
@@ -445,7 +452,12 @@ test('compare needs two versions', async () => {
 });
 
 test('from and to can be swapped and changed', async () => {
-  serveCompare();
+  const s = serveCompare();
+  s.versions[1] = versionOf(2, {
+    source: 'web',
+    created_by: 'usr_9',
+    publisher: { id: 'usr_9', name: 'Linh' },
+  });
   const { user, router } = renderRoute('/a/art_1/compare', { me: reviewer });
   await waitFor(() => expect(router.state.location.search).toBe('?from=2&to=3&view=side'), TIMEOUT);
 
@@ -453,11 +465,21 @@ test('from and to can be swapped and changed', async () => {
   expect(router.state.location.search).toBe('?from=3&to=2&view=side');
   expect(router.state.historyAction).toBe('REPLACE');
   await frameOf(2);
+  // Side by side, each version's bar says who published it.
+  expect(screen.getByRole('region', { name: 'v2' })).toHaveTextContent('uploaded by Linh');
+  expect(screen.getByRole('region', { name: 'v3' })).toHaveTextContent('by your agent');
 
   await user.click(screen.getByRole('combobox', { name: 'From' }));
   const options = await screen.findAllByRole('option', {}, TIMEOUT);
-  // The current version says so in the list; the closed select shows the number alone.
-  expect(options.map((o) => o.textContent)).toEqual(['v3Current', 'v2', 'v1']);
+  // The list says which version is current and who published each; the closed select shows the
+  // number alone.
+  expect(options.map((o) => o.textContent)).toEqual([
+    'v3Current · by your agent',
+    'v2uploaded by Linh',
+    'v1by your agent',
+  ]);
+  expect(options[1]).toHaveAccessibleName('v2');
+  expect(options[1]).toHaveAccessibleDescription('uploaded by Linh');
   await user.click(screen.getByRole('option', { name: 'v1' }));
   expect(router.state.location.search).toBe('?from=1&to=2&view=side');
 

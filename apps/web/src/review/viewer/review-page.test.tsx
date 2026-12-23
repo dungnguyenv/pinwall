@@ -223,10 +223,40 @@ test('a renewed grant keeps the page on screen', async () => {
   expect(frame).toHaveAttribute('src', 'https://content.example/g/v3-1/');
 });
 
+test('the version switcher names who published each version', async () => {
+  const s = serveReview();
+  const linh = { id: 'usr_9', name: 'Linh' };
+  s.versions.splice(
+    0,
+    s.versions.length,
+    versionOf(7, { is_current: true }),
+    versionOf(6, { source: 'web', created_by: 'usr_9', publisher: linh }),
+    versionOf(5, { source: 'mcp', created_by: 'usr_9', publisher: linh }),
+    versionOf(4, { source: 'api', created_by: 'usr_9', publisher: linh }),
+    versionOf(3, { source: 'restore', created_by: 'usr_9', publisher: linh }),
+    // No name from the sign-in provider, then an account that is gone.
+    versionOf(2, { source: 'web', created_by: 'usr_8', publisher: { id: 'usr_8', name: null } }),
+    versionOf(1, { source: 'web', created_by: null, publisher: null }),
+  );
+  s.artifact = { ...s.artifact, current_version: versionOf(7, { is_current: true }) };
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await user.click(await screen.findByRole('button', { name: /^Choose version/ }));
+  const items = await screen.findAllByRole('menuitemradio');
+  expect(items.map((item) => item.textContent?.split(' · ')[1])).toEqual([
+    'by your agent',
+    'uploaded by Linh',
+    'by Linh’s agent',
+    'by Linh, through the API',
+    'restored by Linh',
+    'uploaded by a teammate',
+    'uploaded by a former member',
+  ]);
+});
+
 test('the version switcher lists versions and navigates', async () => {
   const s = serveReview();
   s.versions[0] = { ...(s.versions[0] ?? versionOf(3)), message: 'Tighter pricing table' };
-  s.versions[1] = { ...(s.versions[1] ?? versionOf(2)), source: 'web', created_by: 'usr_9' };
+  s.versions[1] = versionOf(2, { source: 'web', created_by: 'usr_9' });
   // Two pages: the oldest version comes with Load more.
   const pages: string[] = [];
   server.use(
@@ -250,7 +280,7 @@ test('the version switcher lists versions and navigates', async () => {
   const v2 = screen.getByRole('menuitemradio', { name: /^v2/ });
   expect(v2).toHaveAttribute('aria-checked', 'false');
   expect(v2).not.toHaveTextContent('Current');
-  expect(v2).toHaveTextContent(t('web.review.versionBy.other.web'));
+  expect(v2).toHaveTextContent('uploaded by Ada Lovelace');
   expect(screen.queryByRole('menuitemradio', { name: /^v1/ })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('menuitem', { name: 'Load more' }));

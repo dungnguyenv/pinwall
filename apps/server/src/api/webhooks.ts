@@ -14,7 +14,7 @@ import { getArtifact } from '../domain/artifacts.ts';
 import { parseExternalAction } from '../domain/external-action.ts';
 import { DEFAULT_PROJECT_ID, ensureDefaultProject, getProject } from '../domain/projects.ts';
 import { scopeOf, seesAll } from '../domain/spaces.ts';
-import { findVersionOf } from '../domain/versions.ts';
+import { findVersionOf, getPublishers, publisherOf } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
 import { badGateway, conflict, gatewayTimeout, notFound, rateLimited } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
@@ -144,6 +144,7 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
       RUN_WINDOW_MS,
     );
     if (!allowed) throw rateLimited(Math.ceil(retryAfterMs / 1000));
+    const publisher = publisherOf(await getPublishers(db, [version]), version);
 
     const result = await sendWebhook(
       renderRequest(webhook, {
@@ -153,6 +154,8 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
         review_url: publicUrl(deps.config, `/a/${artifact.id}`),
         'version.id': version.id,
         'version.number': String(version.number),
+        'version.publisher.id': publisher?.id ?? '',
+        'version.publisher.name': publisher?.name ?? '',
         'user.id': user.id,
         'user.email': user.email ?? '',
         'user.name': user.name ?? '',

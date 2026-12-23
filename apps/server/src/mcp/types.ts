@@ -1,4 +1,4 @@
-import type { Project } from '@pinwall/shared';
+import type { Project, VersionPublisher } from '@pinwall/shared';
 import type { QuotaLimits, Usage } from '../domain/usage.ts';
 
 /**
@@ -67,6 +67,8 @@ export interface VersionOut {
   file_count: number;
   total_bytes: number;
   source: 'mcp' | 'inline' | 'api' | 'web' | 'restore';
+  /** Whose account published it, null once it is gone; people choose their name, so data. */
+  publisher: VersionPublisher | null;
   /** What the publisher said about it; written by people, so data. */
   message: string | null;
   /** Epoch milliseconds. */

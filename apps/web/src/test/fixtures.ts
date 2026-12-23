@@ -87,6 +87,7 @@ export const fx = {
 
   /** The current version 1 of an HTML artifact. */
   version(o: Partial<VersionSummary> = {}): VersionSummary {
+    const { created_by = 'usr_0000000000000000000a' } = o;
     return VersionSummary.parse({
       id: 'ver_1',
       number: 1,
@@ -100,7 +101,8 @@ export const fx = {
       source: 'mcp',
       restored_from_version_id: null,
       warnings: [],
-      created_by: 'usr_0000000000000000000a',
+      created_by,
+      publisher: created_by === null ? null : { id: created_by, name: 'Ada Lovelace' },
       created_at: CREATED,
       is_current: true,
       ...o,

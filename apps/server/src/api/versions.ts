@@ -6,6 +6,7 @@ import {
   type VersionFile,
   VersionFileList,
   VersionList,
+  type VersionPublisher,
   VersionSummary,
 } from '@pinwall/shared';
 import type { MiddlewareHandler } from 'hono';
@@ -18,9 +19,11 @@ import { getArtifact } from '../domain/artifacts.ts';
 import { deleteVersion } from '../domain/deletion.ts';
 import { scopeOf } from '../domain/spaces.ts';
 import {
+  getPublishers,
   getVersionByNumber,
   listVersionFiles,
   listVersions,
+  publisherOf,
   restoreVersion,
 } from '../domain/versions.ts';
 import { jsonBodyLimit } from './body-limit.ts';
@@ -169,8 +172,15 @@ function warningsOf(meta: string): VersionSummary['warnings'] {
   }
 }
 
-/** A version as the API shows it; `currentVersionId` is the artifact's current version. */
-export function toVersionSummary(row: VersionRow, currentVersionId: string | null): VersionSummary {
+/**
+ * A version as the API shows it; `currentVersionId` is the artifact's current version, and
+ * `publishers` holds who published it (`getPublishers`).
+ */
+export function toVersionSummary(
+  row: VersionRow,
+  currentVersionId: string | null,
+  publishers: ReadonlyMap<string, VersionPublisher>,
+): VersionSummary {
   return {
     id: row.id,
     number: row.number,
@@ -185,6 +195,7 @@ export function toVersionSummary(row: VersionRow, currentVersionId: string | nul
     restored_from_version_id: row.restored_from_version_id,
     warnings: warningsOf(row.meta),
     created_by: row.created_by,
+    publisher: publisherOf(publishers, row),
     created_at: row.created_at,
     is_current: row.id === currentVersionId,
   };
@@ -209,9 +220,10 @@ export function registerVersionRoutes(api: OpenAPIHono<AppEnv>): void {
       limit,
       cursor: cursor ?? null,
     });
+    const publishers = await getPublishers(c.var.deps.db.db, items);
     return c.json(
       {
-        items: items.map((row) => toVersionSummary(row, currentVersionId)),
+        items: items.map((row) => toVersionSummary(row, currentVersionId, publishers)),
         next_cursor: nextCursor,
       },
       200,
@@ -224,7 +236,8 @@ export function registerVersionRoutes(api: OpenAPIHono<AppEnv>): void {
     const { id, n } = c.req.valid('param');
     const artifact = await getArtifact(deps.db.db, scopeOf(c), id, deps.clock.now());
     const version = await getVersionByNumber(deps.db.db, artifact, n);
-    return c.json(toVersionSummary(version, artifact.current_version_id), 200, noStore);
+    const publishers = await getPublishers(deps.db.db, [version]);
+    return c.json(toVersionSummary(version, artifact.current_version_id, publishers), 200, noStore);
   });
 
   api.openapi(filesRoute, async (c) => {
@@ -250,7 +263,8 @@ export function registerVersionRoutes(api: OpenAPIHono<AppEnv>): void {
       n,
       expected_version_id,
     );
-    return c.json(toVersionSummary(version, version.id), 201, noStore);
+    const publishers = await getPublishers(c.var.deps.db.db, [version]);
+    return c.json(toVersionSummary(version, version.id, publishers), 201, noStore);
   });
 
   api.openapi(deleteRoute, async (c) => {

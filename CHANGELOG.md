@@ -15,6 +15,11 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,
   so an agent no longer publishes them again. Who may move what is as it was in the REST API.
   Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
+- **Who published each version** ([#39](https://github.com/dungnguyenv/pinwall/issues/39)) shows by
+  name in the version menu and on the compare page. The REST API gives each version a `publisher`
+  with an `id` and a `name`, `get_artifact` says it over MCP, and webhooks can use
+  `{{version.publisher.id}}` and `{{version.publisher.name}}`. It is the account, never its email: an
+  agent shows as the person it is connected for.
 
 ### Changed
 

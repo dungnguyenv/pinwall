@@ -47,9 +47,9 @@ export const DESCRIPTIONS = {
   get_artifact: {
     title: 'Get an artifact',
     description:
-      'Returns one artifact: its review and raw links, its newest versions and the files of ' +
-      'its current version. Edits and publishes of a new version must name the current ' +
-      'version id it shows.',
+      'Returns one artifact: its review and raw links, its newest versions with who published ' +
+      'each, and the files of its current version. Edits and publishes of a new version must ' +
+      'name the current version id it shows.',
   },
   read_file: {
     title: 'Read a file',
