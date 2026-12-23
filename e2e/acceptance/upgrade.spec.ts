@@ -162,6 +162,28 @@ function withoutAddedFields<T extends { items: ({ id: string } & Record<string, 
   return artifacts;
 }
 
+/** A version as read: 1.11.0 added `publisher`, the name behind `created_by`. */
+type ReadVersion = { number: number; created_by?: unknown; publisher?: unknown };
+
+/**
+ * Takes `publisher` out of the versions, so they compare with 1.0.0's. Every version of these
+ * installations was published by the signed-in owner, so each must name them.
+ */
+function leaveOutPublishers(
+  versions: (ReadVersion | null)[],
+  owner: { id: string; name: string | null },
+): void {
+  for (const version of versions) {
+    if (version === null || !('publisher' in version)) continue;
+    expect(version.publisher, `v${version.number}'s publisher`).toEqual({
+      id: owner.id,
+      name: owner.name,
+    });
+    expect(version.created_by).toBe(owner.id);
+    delete version.publisher;
+  }
+}
+
 /**
  * Reads everything in one fixed order, so two snapshots of the same data are equal whatever a
  * read leaves behind. The installation's own origin, which the API puts into links, is written
@@ -170,19 +192,26 @@ function withoutAddedFields<T extends { items: ({ id: string } & Record<string, 
 async function snapshot(api: Api): Promise<Snapshot> {
   // The public configuration carries no server version, so it is compared whole.
   const config = await read(api, '/api/v1/config/public');
-  const me = await read(api, '/api/v1/me');
+  const me = await read<{ id: string; name: string | null }>(api, '/api/v1/me');
   const projects = await read(api, '/api/v1/projects');
   const artifacts = withoutAddedFields(
-    await read<{ items: ({ id: string } & Record<string, unknown>)[] }>(api, '/api/v1/artifacts'),
+    await read<{
+      items: ({ id: string; current_version: ReadVersion | null } & Record<string, unknown>)[];
+    }>(api, '/api/v1/artifacts'),
+  );
+  leaveOutPublishers(
+    artifacts.items.map((item) => item.current_version),
+    me,
   );
   const versions: Snapshot['versions'] = {};
   const threads: Snapshot['threads'] = {};
   const files: Snapshot['files'] = {};
   for (const { id: artifactId } of artifacts.items) {
-    const list = await read<{ items: { number: number }[] }>(
+    const list = await read<{ items: ReadVersion[] }>(
       api,
       `/api/v1/artifacts/${artifactId}/versions`,
     );
+    leaveOutPublishers(list.items, me);
     versions[artifactId] = list;
     threads[artifactId] = await read(api, `/api/v1/artifacts/${artifactId}/comments`);
     for (const { number } of list.items) {
