@@ -24,7 +24,7 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.ts';
 import { AppError, badRequest, conflict, forbidden, payloadTooLarge } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { getArtifact, holdArtifact } from './artifacts.ts';
-import { holdProject, roleIn, scopeForUser, whereVisible } from './spaces.ts';
+import { holdRoleIn, scopeForUser, whereVisible } from './spaces.ts';
 import { getCurrentVersion } from './versions.ts';
 
 export interface PersonalStorageLimits {
@@ -123,10 +123,9 @@ async function assertAuthorizedCurrentHtmlInTrx(
   const scope = scopeForUser(deps, user);
   const now = deps.clock.now();
   const artifact = await holdArtifact(trx, dialect, scope, artifactId, now);
-  await holdProject(trx, dialect, deps.config.visibility, artifact.project_id);
-  // Re-check membership after acquiring the project hold so a concurrent `removeMember` that
-  // committed while waiting is observed on PostgreSQL READ COMMITTED.
-  await roleIn(trx, scope, artifact.project_id);
+  // Acquires the project share lock and re-reads membership after waiting so a concurrent
+  // `removeMember` committed while waiting is observed on PostgreSQL READ COMMITTED.
+  await holdRoleIn(trx, dialect, scope, artifact.project_id);
 
   if (artifact.kind !== 'html') {
     throw forbidden(t('personalStorage.unsupported'), { reason: 'storage_unsupported' });
@@ -238,8 +237,7 @@ export async function grantPersonalStorage(
   return db.transaction().execute(async (trx) => {
     const now = deps.clock.now();
     const artifact = await holdArtifact(trx, dialect, scope, artifactId, now);
-    await holdProject(trx, dialect, deps.config.visibility, artifact.project_id);
-    await roleIn(trx, scope, artifact.project_id);
+    await holdRoleIn(trx, dialect, scope, artifact.project_id);
     if (artifact.kind !== 'html') {
       throw forbidden(t('personalStorage.unsupported'), { reason: 'storage_unsupported' });
     }
