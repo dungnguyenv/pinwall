@@ -187,7 +187,7 @@ test('grid or list is remembered per user', async () => {
   expect(localStorage.getItem('pinwall:library-view:usr_1')).toBe('list');
   // Rows name the project, since All artifacts mixes them.
   expect(await screen.findByRole('link', { name: artifactLink('Pricing') })).toHaveAccessibleName(
-    /^Pricing Launch site · v1 · /,
+    /^Pricing Launch site v1 · /,
   );
   cleanup();
 
@@ -219,7 +219,7 @@ test('view toggle survives a throwing localStorage', async () => {
   await user.click(await viewOption('List'));
   expect(await viewOption('List')).toHaveAttribute('aria-checked', 'true');
   expect(await screen.findByRole('link', { name: artifactLink('Pricing') })).toHaveAccessibleName(
-    /^Pricing Launch site · /,
+    /^Pricing Launch site v1 · /,
   );
 });
 

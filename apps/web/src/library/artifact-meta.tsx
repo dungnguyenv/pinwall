@@ -20,14 +20,29 @@ export function artifactPlace(
     : projectName;
 }
 
-/** The version and update time, with the project and folder in front when given. */
-export function ArtifactMeta({
+/**
+ * Where an artifact sits, on a line of its own that shows above the artifact's name. It comes after
+ * the name in the document, so the name still starts the link's name; the parent must be a flex
+ * column.
+ */
+export function ArtifactPlace({
   artifact,
   projectName,
 }: {
   artifact: ArtifactSummary;
-  projectName?: string;
+  projectName: string;
 }) {
+  const { t } = useTranslation();
+  const place = artifactPlace(t, projectName, artifact.folder);
+  return (
+    <span title={place} className="-order-1 truncate font-medium text-fg-muted text-sm">
+      {place}
+    </span>
+  );
+}
+
+/** The version and update time, and the format. */
+export function ArtifactMeta({ artifact }: { artifact: ArtifactSummary }) {
   const { t } = useTranslation();
   const time = formatRelativeTime(artifact.updated_at);
   const version = artifact.current_version;
@@ -37,12 +52,9 @@ export function ArtifactMeta({
         time,
       })
     : time;
-  const detail = projectName
-    ? t('web.artifact.inProject', { project: artifactPlace(t, projectName, artifact.folder), meta })
-    : meta;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate text-fg-muted text-sm">{detail}</span>{' '}
+      <span className="truncate text-fg-muted text-sm">{meta}</span>{' '}
       <ArtifactFormatBadge entryPath={version?.entry_path} />
     </span>
   );

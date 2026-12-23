@@ -169,7 +169,6 @@
   "web.admin.you": "你",
   "web.artifact.breadcrumb": "面包屑",
   "web.artifact.comments_other": "{{count}} 条评论",
-  "web.artifact.inProject": "{{project}} · {{meta}}",
   "web.artifact.loading": "正在加载作品",
   "web.artifact.meta": "{{version}} · {{time}}",
   "web.artifact.pdfViewOnly": "PDF · 仅供查看",

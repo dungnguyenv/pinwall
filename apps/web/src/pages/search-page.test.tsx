@@ -35,6 +35,7 @@ test('search queries the server with the term as typed', async () => {
   expect(
     within(results).getByRole('link', { name: artifactLink('Chụp ảnh cưới') }),
   ).toHaveAttribute('href', '/a/art_1');
+  expect(within(results).getByText('Launch site')).toBeVisible();
   expect(requests).toEqual(['?q=chup+anh&limit=48']);
   await waitFor(() => expect(document.title).toBe('Results for “chup anh” · Pinwall'));
 
@@ -64,39 +65,43 @@ test('without a term the search page asks for one and sends nothing', async () =
   expect(requests).toEqual([]);
 });
 
-test('all artifacts lists everything with project names in list view', async () => {
-  localStorage.setItem('pinwall:library-view:usr_1', 'list');
-  serveSidebar({ projects: [defaultProject, launchSite] });
-  const requests = serveArtifacts(() =>
-    HttpResponse.json(
-      fx.page([
-        fx.artifact({
-          id: 'art_1',
-          name: 'Bảng giá 2027',
-          project_id: 'prj_2',
-          current_version: fx.version({ number: 5 }),
-          updated_at: hoursAgo(1),
-        }),
-        fx.artifact({
-          id: 'art_2',
-          name: 'Security report',
-          kind: 'markdown',
-          current_version: fx.version({ entry_path: 'README.md' }),
-          updated_at: hoursAgo(26),
-        }),
-      ]),
-    ),
-  );
-  renderRoute('/', { me });
+test.each(['grid', 'list'])(
+  'all artifacts names the project of each, in the %s view',
+  async (view) => {
+    localStorage.setItem('pinwall:library-view:usr_1', view);
+    serveSidebar({ projects: [defaultProject, launchSite] });
+    const requests = serveArtifacts(() =>
+      HttpResponse.json(
+        fx.page([
+          fx.artifact({
+            id: 'art_1',
+            name: 'Bảng giá 2027',
+            project_id: 'prj_2',
+            current_version: fx.version({ number: 5 }),
+            updated_at: hoursAgo(1),
+          }),
+          fx.artifact({
+            id: 'art_2',
+            name: 'Security report',
+            kind: 'markdown',
+            current_version: fx.version({ entry_path: 'README.md' }),
+            updated_at: hoursAgo(26),
+          }),
+        ]),
+      ),
+    );
+    renderRoute('/', { me });
 
-  expect(
-    await screen.findByRole('heading', { level: 1, name: 'All artifacts' }),
-  ).toBeInTheDocument();
-  const list = await screen.findByRole('list', { name: 'All artifacts' });
-  const rows = within(list).getAllByRole('link');
-  expect(rows.map((row) => row.getAttribute('href'))).toEqual(['/a/art_1', '/a/art_2']);
-  expect(rows[0]).toHaveAccessibleName('Bảng giá 2027 Launch site · v5 · 1 hour ago HTML');
-  expect(rows[1]).toHaveAccessibleName('Security report Default · v1 · yesterday Markdown');
-  expect(requests).toEqual(['?limit=48']);
-  await waitFor(() => expect(document.title).toBe('All artifacts · Pinwall'));
-});
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'All artifacts' }),
+    ).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'All artifacts' });
+    const links = within(list).getAllByRole('link');
+    expect(links.map((row) => row.getAttribute('href'))).toEqual(['/a/art_1', '/a/art_2']);
+    // The artifact's name comes first in the link's name, though the project shows above it.
+    expect(links[0]).toHaveAccessibleName('Bảng giá 2027 Launch site v5 · 1 hour ago HTML');
+    expect(links[1]).toHaveAccessibleName('Security report Default v1 · yesterday Markdown');
+    expect(requests).toEqual(['?limit=48']);
+    await waitFor(() => expect(document.title).toBe('All artifacts · Pinwall'));
+  },
+);

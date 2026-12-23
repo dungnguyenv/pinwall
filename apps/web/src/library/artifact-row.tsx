@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
 import type { ArtifactSummary } from '../api/dto.ts';
-import { ArtifactMeta, ArtifactSignals } from './artifact-meta.tsx';
+import { ArtifactMeta, ArtifactPlace, ArtifactSignals } from './artifact-meta.tsx';
 import { ArtifactThumb } from './artifact-thumb.tsx';
 import { TagChips } from './tags/tag-chips.tsx';
 
 /**
  * One artifact in the list view: the same facts as a card, in a row. The
  * signals sit at the end of the row on wide screens and under the name on
- * phones. `projectName` is given where artifacts of several projects mix. As
+ * phones. `projectName` is given where artifacts of several projects or folders mix. As
  * on a card, the link's name is everything the row shows, the artifact's name
  * first (WCAG 2.5.3, Label in Name).
  */
@@ -30,8 +30,8 @@ export function ArtifactRow({
         <span title={artifact.name} className="truncate font-medium text-base text-fg">
           {artifact.name}
         </span>{' '}
-        <ArtifactMeta artifact={artifact} projectName={projectName} />{' '}
-        <TagChips tags={artifact.tags} className="mt-1" />
+        {projectName ? <ArtifactPlace artifact={artifact} projectName={projectName} /> : null}{' '}
+        <ArtifactMeta artifact={artifact} /> <TagChips tags={artifact.tags} className="mt-1" />
       </span>{' '}
       <ArtifactSignals
         artifact={artifact}
