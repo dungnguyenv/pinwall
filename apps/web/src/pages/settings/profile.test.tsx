@@ -24,7 +24,12 @@ test('/settings opens the profile', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
   await waitFor(() => expect(document.title).toBe('Profile · Pinwall'));
   const links = within(settingsNav()).getAllByRole('link');
-  expect(links.map((link) => link.textContent)).toEqual(['Profile', 'Security', 'API tokens']);
+  expect(links.map((link) => link.textContent)).toEqual([
+    'Profile',
+    'Security',
+    'API tokens',
+    'Personal storage',
+  ]);
   expect(within(settingsNav()).getByRole('link', { name: 'Profile' })).toHaveAttribute(
     'aria-current',
     'page',

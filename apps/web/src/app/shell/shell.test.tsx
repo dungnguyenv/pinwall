@@ -340,6 +340,22 @@ test('search opens with mod+K, shows live results and goes to all results on Ent
           : [];
       return HttpResponse.json(fx.page(hits));
     }),
+    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
+      HttpResponse.json({
+        artifact_id: 'art_1',
+        supported: true,
+        current_version_id: 'ver_1',
+        current_version_number: 1,
+        granted_version_id: null,
+        granted_version_number: null,
+        granted_for_current: false,
+        entry_count: 0,
+        used_bytes: 0,
+        max_bytes: 5 * 1024 * 1024,
+        max_keys: 1000,
+        max_value_bytes: 256 * 1024,
+      }),
+    ),
   );
   const { user, router } = renderRoute('/', { me });
   await screen.findByRole('link', { name: 'Launch site' });

@@ -183,6 +183,7 @@ test('with usage the settings list has a Usage link that opens the page', async 
     'Profile',
     'Security',
     'API tokens',
+    'Personal storage',
     'Usage',
   ]);
   await user.click(within(settingsNav()).getByRole('link', { name: 'Usage' }));

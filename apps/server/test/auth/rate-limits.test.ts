@@ -51,6 +51,7 @@ test('the rules have the documented limits', () => {
     memberLookup: { name: 'member-lookup', limit: 30, windowMs: 3_600_000 },
     comment: { name: 'comment', limit: 60, windowMs: 600_000 },
     mcpRead: { name: 'mcp-read', limit: 600, windowMs: 3_600_000 },
+    personalStorageWrite: { name: 'personal-storage-write', limit: 120, windowMs: 60_000 },
   });
 });
 

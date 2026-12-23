@@ -144,8 +144,8 @@ export function ManageVersionsDialog({
     try {
       const result = await bulkDeleteVersions(artifact.id, {
         numbers,
-        allow_open_comments: preview.impact.open_thread_count > 0,
-        allow_pinned_shares: preview.impact.active_pinned_share_count > 0,
+        allow_open_comments: true,
+        allow_pinned_shares: true,
         confirmation_token: preview.confirmation_token,
       });
       await refreshVersions(queryClient, artifact.id);
