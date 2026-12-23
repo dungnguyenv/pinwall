@@ -209,9 +209,11 @@ test('links beside a webhook button never make the review page scroll sideways',
     await page.goto(`/a/${version.artifact_id}`);
     for (const width of [768, 820, 900, 1024, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      // Whatever the width, both keep their names.
+      // On a narrow screen even one link is in the menu: a touch screen shows no tooltips, so
+      // its label has to be text somewhere.
+      const button = shown.length === 1 && width >= 1024;
       await expect(
-        page.getByRole(shown.length === 1 ? 'link' : 'button', { name, exact: true }),
+        page.getByRole(button ? 'link' : 'button', { name: button ? name : 'Links', exact: true }),
       ).toBeVisible();
       await expect(page.getByRole('button', { name: 'Request update' })).toBeVisible();
       await expect

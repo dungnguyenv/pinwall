@@ -164,7 +164,10 @@ function WebhookButton({
       <span className={cn('truncate', compact && 'max-lg:sr-only')}>{label}</span>
     </Button>
   );
-  if (!available) return <Tooltip content={t('web.webhookRun.unavailable')}>{button}</Tooltip>;
+  if (!available) {
+    const why = t('web.webhookRun.unavailable');
+    return <Tooltip content={compact ? `${label}: ${why}` : why}>{button}</Tooltip>;
+  }
   return compact ? (
     <Tooltip side="bottom" content={label}>
       {button}

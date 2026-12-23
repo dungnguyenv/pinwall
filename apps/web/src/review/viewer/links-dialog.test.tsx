@@ -113,6 +113,8 @@ test('an unfinished or bad row says so and sends nothing', async () => {
   expect(labelOf(2)).toHaveAccessibleDescription(t('web.links.labelRequired'));
   expect(urlOf(3)).toHaveAccessibleDescription(urlError);
   for (const fine of [labelOf(1), urlOf(2), labelOf(3)]) expect(fine).toBeValid();
+  // The row may be scrolled out of sight of the Save button: the focus brings it back.
+  expect(urlOf(1)).toHaveFocus();
   expect(seen.patches).toEqual([]);
   expect(onClose).not.toHaveBeenCalled();
 });
@@ -191,6 +193,7 @@ test('a webhook is added beside the links', async () => {
   await user.click(save());
   const label = screen.getByRole('textbox', { name: t('web.externalAction.label') });
   expect(label).toHaveAccessibleDescription(t('web.externalAction.labelRequired'));
+  expect(label).toHaveFocus();
   expect(seen.patches).toEqual([]);
 
   await user.type(label, 'Send it');

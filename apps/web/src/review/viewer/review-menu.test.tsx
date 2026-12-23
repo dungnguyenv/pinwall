@@ -508,6 +508,19 @@ test('several links sit beside the webhook button', async () => {
   expect(screen.getByRole('button', { name: 'Request update' })).toBeEnabled();
 });
 
+test('beside links, an unavailable webhook says its name and why it does nothing', async () => {
+  const s = serveReview();
+  withAction(s, { ...HOOK, available: false });
+  withLinks(s, [DOC]);
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  await user.hover(await screen.findByRole('button', { name: 'Request update' }, TIMEOUT));
+  const tooltip = await screen.findByRole('tooltip', {}, TIMEOUT);
+  expect(tooltip).toHaveTextContent('Request update');
+  expect(tooltip).toHaveTextContent(t('web.webhookRun.unavailable'));
+});
+
 test('one link sits beside the webhook button', async () => {
   const s = serveReview();
   withAction(s, HOOK);

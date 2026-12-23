@@ -51,7 +51,14 @@ export function LinksDialog({
   const nextKey = useRef(rows.length);
   const [webhook, setWebhook] = useState(stored?.webhook ?? NO_WEBHOOK);
   const [webhookLabel, setWebhookLabel] = useState(stored?.label ?? '');
-  const [attempted, setAttempted] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const attempted = attempts > 0;
+  const form = useRef<HTMLFormElement>(null);
+  // Save may be far below the field that stops it, out of sight on a phone.
+  useEffect(() => {
+    if (attempts === 0) return;
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempts]);
 
   // Where the focus goes once the rows have changed: a row's label, or the Add link button.
   const focusNext = useRef<number | 'add' | null>(null);
@@ -115,7 +122,7 @@ export function LinksDialog({
   const chosen = ExternalWebhookAction.safeParse({ label: webhookLabel, webhook });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setAttempted(true);
+    setAttempts((n) => n + 1);
     if (save.isPending || tooMany) return;
     if (webhook !== NO_WEBHOOK && !chosen.success) return;
     const links: LinkEdit[] = [];
@@ -141,7 +148,7 @@ export function LinksDialog({
       title={t(withWebhook ? 'web.links.titleWithWebhook' : 'web.links.title')}
       description={t('web.links.description')}
     >
-      <form className="flex flex-col gap-5" noValidate onSubmit={submit}>
+      <form ref={form} className="flex flex-col gap-5" noValidate onSubmit={submit}>
         <div className="flex flex-col items-start gap-3">
           {rows.length === 0 ? null : (
             <ul className="flex w-full flex-col gap-3 sm:gap-2">
