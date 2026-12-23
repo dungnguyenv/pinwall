@@ -1,11 +1,23 @@
+import { PERSONAL_STORAGE_USER_HEADER } from '@pinwall/shared';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
+
+interface OpenApiParam {
+  name: string;
+  in: string;
+  required?: boolean;
+  description?: string;
+}
+
+interface OpenApiOperation {
+  parameters?: OpenApiParam[];
+}
 
 interface OpenApiDoc {
   openapi: string;
   info: { title: string };
   servers: { url: string }[];
-  paths: Record<string, unknown>;
+  paths: Record<string, Record<string, OpenApiOperation>>;
   components: { securitySchemes: Record<string, unknown> };
 }
 
@@ -36,4 +48,33 @@ test('openapi document declares the bearer and session security schemes', async 
     name: 'pinwall_session',
     description: expect.stringContaining('__Host-pinwall_session'),
   });
+});
+
+test('openapi document declares required X-Pinwall-Expected-User header on all personal storage routes', async () => {
+  const doc = (await (await ctx.request('/api/v1/openapi.json')).json()) as OpenApiDoc;
+  const routes: Array<[string, string]> = [
+    ['/artifacts/{id}/personal-storage/status', 'get'],
+    ['/artifacts/{id}/personal-storage/grant', 'post'],
+    ['/artifacts/{id}/personal-storage/grant', 'delete'],
+    ['/artifacts/{id}/personal-storage', 'delete'],
+    ['/artifacts/{id}/personal-storage/get', 'post'],
+    ['/artifacts/{id}/personal-storage/set', 'post'],
+    ['/artifacts/{id}/personal-storage/delete', 'post'],
+    ['/artifacts/{id}/personal-storage/keys', 'get'],
+    ['/me/personal-storage', 'get'],
+  ];
+
+  for (const [path, method] of routes) {
+    const op = doc.paths[path]?.[method];
+    expect(op, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
+    const headerParam = op?.parameters?.find(
+      (p) => p.in === 'header' && p.name.toLowerCase() === PERSONAL_STORAGE_USER_HEADER,
+    );
+    expect(headerParam, `missing header on ${method.toUpperCase()} ${path}`).toMatchObject({
+      in: 'header',
+      name: PERSONAL_STORAGE_USER_HEADER,
+      required: true,
+    });
+    expect(headerParam?.description).toMatch(/session/i);
+  }
 });

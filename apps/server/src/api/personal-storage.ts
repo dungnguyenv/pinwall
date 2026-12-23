@@ -64,12 +64,21 @@ const requireExpectedUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+const ExpectedUserHeader = z.object({
+  [PERSONAL_STORAGE_USER_HEADER]: z
+    .string()
+    .min(1)
+    .describe(
+      'The signed-in user ID expected by the browser tab; verified against the active session cookie to prevent acting on another account after switching accounts in another tab (never selects scope)',
+    ),
+});
+
 const sessionOnly: MiddlewareHandler<AppEnv>[] = [requireSession, requireExpectedUser];
 const sessionSecurity: Record<string, string[]>[] = [{ session: [] }];
 const sessionErrors = {
   401: error('Not signed in'),
   403: error(
-    'Requires a browser session (`forbidden`), or storage is not granted for the current version',
+    'Requires a browser session (`forbidden`), `X-Pinwall-Expected-User` does not match the active session (`account_mismatch`), or storage is not granted for the current version',
   ),
 };
 const missing = {
@@ -91,7 +100,7 @@ const statusRoute = createRoute({
   summary: 'Read personal storage consent and usage for one artifact',
   middleware: sessionOnly,
   security: sessionSecurity,
-  request: { params: IdParam },
+  request: { params: IdParam, headers: ExpectedUserHeader },
   responses: {
     200: {
       description: 'Consent and usage status',
@@ -111,6 +120,7 @@ const grantRoute = createRoute({
   security: sessionSecurity,
   request: {
     params: IdParam,
+    headers: ExpectedUserHeader,
     body: {
       required: true,
       content: { 'application/json': { schema: PersonalStorageGrantRequest } },
@@ -135,7 +145,7 @@ const revokeRoute = createRoute({
   summary: 'Revoke personal storage consent for one artifact',
   middleware: sessionOnly,
   security: sessionSecurity,
-  request: { params: IdParam },
+  request: { params: IdParam, headers: ExpectedUserHeader },
   responses: {
     204: { description: 'Revoked' },
     ...sessionErrors,
@@ -149,7 +159,7 @@ const clearArtifactRoute = createRoute({
   summary: 'Clear your own personal storage data for one artifact',
   middleware: sessionOnly,
   security: sessionSecurity,
-  request: { params: IdParam },
+  request: { params: IdParam, headers: ExpectedUserHeader },
   responses: {
     200: {
       description: 'Deleted count and freed bytes',
@@ -168,6 +178,7 @@ const getKeyRoute = createRoute({
   security: sessionSecurity,
   request: {
     params: IdParam,
+    headers: ExpectedUserHeader,
     body: {
       required: true,
       content: { 'application/json': { schema: PersonalStorageGetRequest } },
@@ -197,6 +208,7 @@ const setKeyRoute = createRoute({
   security: sessionSecurity,
   request: {
     params: IdParam,
+    headers: ExpectedUserHeader,
     body: {
       required: true,
       content: { 'application/json': { schema: PersonalStorageSetRequest } },
@@ -231,6 +243,7 @@ const deleteKeyRoute = createRoute({
   security: sessionSecurity,
   request: {
     params: IdParam,
+    headers: ExpectedUserHeader,
     body: {
       required: true,
       content: { 'application/json': { schema: PersonalStorageDeleteRequest } },
@@ -256,7 +269,7 @@ const keysRoute = createRoute({
   summary: 'List personal storage keys for one artifact',
   middleware: sessionOnly,
   security: sessionSecurity,
-  request: { params: IdParam, query: KeysQuery },
+  request: { params: IdParam, headers: ExpectedUserHeader, query: KeysQuery },
   responses: {
     200: {
       description: 'A page of keys',
@@ -275,6 +288,7 @@ const meSummaryRoute = createRoute({
   summary: 'Read your personal storage usage and grants across artifacts',
   middleware: sessionOnly,
   security: sessionSecurity,
+  request: { headers: ExpectedUserHeader },
   responses: {
     200: {
       description: 'Personal storage summary',
