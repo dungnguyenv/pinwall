@@ -141,7 +141,7 @@ test('the menu lists its items in order, with Full screen and the shortcuts work
     'Keyboard shortcuts',
     'Move…',
     'Edit tags…',
-    'Configure external action…',
+    'Links…',
     'Restore v1 as the current version',
     'Delete v1…',
     'Delete artifact…',
@@ -209,7 +209,7 @@ test('a member who is not the publisher viewing the current version gets no vers
     'Keyboard shortcuts',
     'Move…',
     'Edit tags…',
-    'Configure external action…',
+    'Links…',
   ]);
   expect(within(menu).getAllByRole('separator')).toHaveLength(1);
 });
@@ -603,6 +603,34 @@ test('pressing a webhook action confirms, then sends the shown version', async (
   expect(await screen.findByText('Request update sent.', {}, TIMEOUT)).toBeInTheDocument();
   expect(bodies).toEqual([{ version_id: 'ver_2', idempotency_key: expect.any(String) }]);
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(), TIMEOUT);
+});
+
+test('the menu names the webhook when there is one to offer or to take off', async () => {
+  const s = serveReview();
+  server.use(
+    http.get(`${API}/webhooks`, () =>
+      HttpResponse.json({ items: [{ name: 'multica', title: 'Multica' }] }),
+    ),
+  );
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  // Opening a review page does not ask for them; opening its menu does.
+  expect(s.gets('/webhooks')).toBe(0);
+  const menu = await openMenu(user);
+  await user.click(
+    await within(menu).findByRole('menuitem', { name: 'Links and webhook…' }, TIMEOUT),
+  );
+  expect(await screen.findByRole('dialog', { name: 'Links and webhook' }, TIMEOUT)).toBeVisible();
+  expect(s.gets('/webhooks')).toBe(1);
+});
+
+test('the menu names the webhook of the action even with none in scope', async () => {
+  const s = serveReview();
+  withAction(s, { ...HOOK, available: false });
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  const menu = await openMenu(user);
+  expect(within(menu).getByRole('menuitem', { name: 'Links and webhook…' })).toBeVisible();
 });
 
 test('the phone menu offers the webhook action', async () => {

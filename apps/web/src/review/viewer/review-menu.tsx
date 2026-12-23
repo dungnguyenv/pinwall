@@ -1,4 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { isWebhookAction } from '@pinwall/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
   Ellipsis,
@@ -16,6 +17,8 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../api/client.ts';
 import type { ArtifactSummary, VersionSummary } from '../../api/dto.ts';
+import { qk } from '../../api/keys.ts';
+import { listWebhooks } from '../../api/library.ts';
 import { useMe } from '../../api/session.ts';
 import { mayExpose, useArtifactRights } from '../../api/spaces.ts';
 import { rawPath, refreshVersions, restoreVersion, reviewPath } from '../../api/versions.ts';
@@ -34,7 +37,7 @@ import {
   toast,
 } from '../../ui/index.ts';
 import { DeleteArtifactDialog, DeleteVersionDialog } from './delete-dialogs.tsx';
-import { ExternalActionDialog } from './external-action-dialog.tsx';
+import { LinksDialog } from './links-dialog.tsx';
 import { keysOf } from './shortcuts.ts';
 
 // The 1.0 rule now lives in the rights module, which team mode runs; it is still exported here.
@@ -61,7 +64,7 @@ export interface ReviewMenuProps {
 /**
  * More actions on the review screen: the page's links, full screen, the
  * keyboard shortcuts, moving the artifact to another project or folder, editing
- * its tags, and the version actions: restore the version on screen as the
+ * its tags, its links and webhook, and the version actions: restore the version on screen as the
  * current one, delete it, or delete the artifact. Moving, editing tags and
  * each version action show only when the person's rights allow them. Deleting asks first, with the warning about
  * backups; the server decides who may. A person whom the
@@ -86,7 +89,17 @@ export function ReviewMenu(p: ReviewMenuProps) {
   );
   const [deletingArtifact, setDeletingArtifact] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [editingAction, setEditingAction] = useState(false);
+  const [editingLinks, setEditingLinks] = useState(false);
+  // Only the name of the links item needs the webhooks here, so they are read once the menu opens.
+  const [opened, setOpened] = useState(false);
+  const webhooks = useQuery({
+    queryKey: qk.webhooks(artifact.project_id),
+    queryFn: () => listWebhooks(artifact.project_id),
+    enabled: opened && rights.editArtifact,
+  });
+  const action = artifact.external_action;
+  const withWebhook =
+    (webhooks.data?.items.length ?? 0) > 0 || (action !== undefined && isWebhookAction(action));
 
   // Raw and review links name the version in the address, or the latest one when following.
   const pinned = p.follow ? null : shown;
@@ -124,7 +137,7 @@ export function ReviewMenu(p: ReviewMenuProps) {
 
   return (
     <>
-      <Menu>
+      <Menu onOpenChange={(open) => open && setOpened(true)}>
         <MenuTrigger asChild>
           <IconButton
             label={t('web.review.more')}
@@ -176,8 +189,8 @@ export function ReviewMenu(p: ReviewMenuProps) {
             </MenuItem>
           ) : null}
           {rights.editArtifact ? (
-            <MenuItem icon={<ExternalLink />} onSelect={() => setEditingAction(true)}>
-              {t('web.externalAction.item')}
+            <MenuItem icon={<ExternalLink />} onSelect={() => setEditingLinks(true)}>
+              {t(withWebhook ? 'web.links.itemWithWebhook' : 'web.links.item')}
             </MenuItem>
           ) : null}
           {mayRestore ? (
@@ -200,8 +213,8 @@ export function ReviewMenu(p: ReviewMenuProps) {
           ) : null}
         </MenuContent>
       </Menu>
-      {editingAction && rights.editArtifact ? (
-        <ExternalActionDialog artifact={artifact} onClose={() => setEditingAction(false)} />
+      {editingLinks && rights.editArtifact ? (
+        <LinksDialog artifact={artifact} onClose={() => setEditingLinks(false)} />
       ) : null}
       <Dialog
         open={rawExplained}
