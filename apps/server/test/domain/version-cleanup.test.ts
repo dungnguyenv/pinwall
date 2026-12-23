@@ -85,25 +85,26 @@ describe.each(dialects)('version cleanup domain on %s', (dialect) => {
 
   async function insertComment(
     version: VersionRow,
-    o: { resolvedIn?: string } = {},
+    o: { resolvedIn?: string; parentId?: string | null; body?: string } = {},
   ): Promise<string> {
     const id = newId('cmt');
+    const isReply = o.parentId != null;
     await ctx.deps.db.db
       .insertInto('comments')
       .values({
         id,
         artifact_id: version.artifact_id,
         version_id: version.id,
-        parent_id: null,
+        parent_id: o.parentId ?? null,
         author_user_id: publisher.user.id,
         guest_name: null,
         share_link_id: null,
-        body: `comment ${id}`,
-        anchor: '{}',
-        status: o.resolvedIn === undefined ? 'open' : 'resolved',
-        resolved_in_version_id: o.resolvedIn ?? null,
-        resolved_by: o.resolvedIn === undefined ? null : publisher.user.id,
-        resolved_at: o.resolvedIn === undefined ? null : clock.now(),
+        body: o.body ?? `comment ${id}`,
+        anchor: isReply ? null : '{}',
+        status: isReply ? null : o.resolvedIn === undefined ? 'open' : 'resolved',
+        resolved_in_version_id: isReply ? null : (o.resolvedIn ?? null),
+        resolved_by: isReply || o.resolvedIn === undefined ? null : publisher.user.id,
+        resolved_at: isReply || o.resolvedIn === undefined ? null : clock.now(),
         created_at: clock.now(),
         updated_at: clock.now(),
         edited_at: null,
@@ -484,5 +485,149 @@ describe.each(dialects)('version cleanup domain on %s', (dialect) => {
     } finally {
       await sctx.close();
     }
+  });
+
+  test('rejects execution on reply added, comment edited, same-count replacement, cross-version status swap or share replacement', async () => {
+    const v1 = await publish({ 'index.html': '<p>v1</p>' });
+    const v2 = await publish({ 'index.html': '<p>v2</p>' }, v1);
+    const v3 = await publish({ 'index.html': '<p>v3</p>' }, v2);
+
+    const rootV1 = await insertComment(v1.version, { body: 'initial v1' });
+    const rootV2 = await insertComment(v2.version, {
+      resolvedIn: v3.version.id,
+      body: 'resolved v2',
+    });
+    const shareV1 = await insertShareLink(v1.artifact.id, v1.version.id);
+
+    const takePreview = () =>
+      previewVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        mode: 'versions',
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+      });
+
+    // 1. Adding a reply to an already-included comment thread must invalidate the token.
+    const pReply = await takePreview();
+    await insertComment(v1.version, { parentId: rootV1, body: 'follow-up reply' });
+    await expect(
+      executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+        confirmationToken: pReply.confirmation_token,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // 2. Editing a comment body (even at the same timestamp) must invalidate the token.
+    const pEdit = await takePreview();
+    await ctx.deps.db.db
+      .updateTable('comments')
+      .set({ body: 'edited body', edited_at: clock.now() })
+      .where('id', '=', rootV1)
+      .execute();
+    await expect(
+      executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+        confirmationToken: pEdit.confirmation_token,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // 3. Swapping open/resolved status across v1 and v2 keeps batch totals identical, yet must 409.
+    const pSwap = await takePreview();
+    await ctx.deps.db.db
+      .updateTable('comments')
+      .set({ status: 'resolved', resolved_in_version_id: v3.version.id, resolved_at: clock.now() })
+      .where('id', '=', rootV1)
+      .execute();
+    await ctx.deps.db.db
+      .updateTable('comments')
+      .set({ status: 'open', resolved_in_version_id: null, resolved_at: null })
+      .where('id', '=', rootV2)
+      .execute();
+    await expect(
+      executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+        confirmationToken: pSwap.confirmation_token,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // 4. Replacing a comment with a brand-new one keeps counts and status identical, yet must 409.
+    const pCommentReplace = await takePreview();
+    await ctx.deps.db.db.deleteFrom('comments').where('id', '=', rootV2).execute();
+    await insertComment(v2.version, { body: 'brand-new replacement open thread' });
+    await expect(
+      executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+        confirmationToken: pCommentReplace.confirmation_token,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // 5. Replacing a pinned share link with a new one keeps counts identical, yet must 409.
+    const pShareSwap = await takePreview();
+    await ctx.deps.db.db.deleteFrom('share_links').where('id', '=', shareV1.id).execute();
+    await insertShareLink(v1.artifact.id, v1.version.id);
+    await expect(
+      executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        numbers: [1, 2],
+        allowOpenComments: true,
+        allowPinnedShares: true,
+        confirmationToken: pShareSwap.confirmation_token,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // None of the rejected attempts deleted anything.
+    const surviving = await ctx.deps.db.db
+      .selectFrom('versions')
+      .select('number')
+      .where('artifact_id', '=', v1.artifact.id)
+      .orderBy('number')
+      .execute();
+    expect(surviving.map((r) => r.number)).toEqual([1, 2, 3]);
+  });
+
+  test('computes unique_blob_bytes without expanding every file sha into an IN parameter list', async () => {
+    const shared = '/* shared */';
+    const v1 = await publish({ 'index.html': '<p>v1</p>', 'shared.css': shared });
+    await publish({ 'index.html': '<p>v2</p>', 'shared.css': shared }, v1);
+
+    // Attach 33,000 unique blobs (> SQLite's 32,766 bind-parameter limit) to v1.
+    const EXTRA = 33_000;
+    const now = clock.now();
+    await ctx.deps.db.db.transaction().execute(async (trx) => {
+      const CHUNK = 500;
+      for (let offset = 0; offset < EXTRA; offset += CHUNK) {
+        const end = Math.min(EXTRA, offset + CHUNK);
+        const blobRows = [];
+        const fileRows = [];
+        for (let i = offset; i < end; i++) {
+          const digest = i.toString(16).padStart(64, '0');
+          blobRows.push({ sha256: digest, size: 10, created_at: now });
+          fileRows.push({
+            version_id: v1.version.id,
+            path: `f/${i}.txt`,
+            sha256: digest,
+            size: 10,
+            content_type: 'text/plain',
+          });
+        }
+        await trx.insertInto('blobs').values(blobRows).execute();
+        await trx.insertInto('version_files').values(fileRows).execute();
+      }
+    });
+
+    const preview = await previewVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+      mode: 'versions',
+      numbers: [1],
+      allowOpenComments: false,
+      allowPinnedShares: false,
+    });
+    expect(preview.impact.unique_blob_bytes).toBe(Buffer.byteLength('<p>v1</p>') + EXTRA * 10);
   });
 });

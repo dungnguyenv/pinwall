@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import {
   VERSION_CLEANUP_KEEP_MAX,
   VERSION_CLEANUP_MAX_TARGETS,
@@ -75,14 +75,12 @@ interface TokenPayload {
   targetVersionIds: readonly string[];
   allowOpenComments: boolean;
   allowPinnedShares: boolean;
-  openThreadCount: number;
-  totalThreadCount: number;
-  activePinnedShareCount: number;
-  totalPinnedShareCount: number;
+  impactDigest: string;
 }
 
 function confirmationKey(deps: AppDeps): Buffer {
   const { secretKey } = deps.config;
+  // Triggerable only by a misconfigured test harness/server omitting PINWALL_SECRET_KEY.
   if (secretKey === null) {
     throw new Error('secretKey is required for version cleanup confirmation tokens');
   }
@@ -99,10 +97,7 @@ function signConfirmationToken(deps: AppDeps, payload: TokenPayload): string {
     sortedIds,
     payload.allowOpenComments ? 1 : 0,
     payload.allowPinnedShares ? 1 : 0,
-    payload.openThreadCount,
-    payload.totalThreadCount,
-    payload.activePinnedShareCount,
-    payload.totalPinnedShareCount,
+    payload.impactDigest,
   ]);
   const mac = createHmac('sha256', confirmationKey(deps)).update(body).digest('base64url');
   return `${CONFIRM_VERSION}.${mac}`;
@@ -123,12 +118,26 @@ function normalizeNumbers(numbers: readonly number[]): number[] {
   return [...seen].sort((a, b) => b - a);
 }
 
-/** Loads thread and pinned share-link counts per version id in two aggregate queries. */
-async function loadImpactCounts(
+interface ImpactSnapshot {
+  counts: Map<string, VersionImpactCounts>;
+  /**
+   * Computes a deterministic SHA-256 fingerprint over every comment (roots, replies, bodies,
+   * edit/resolve state) and pinned share link (effective active state at `now`) belonging to
+   * `selectedVersionIds`. Never exposes comment bodies or share tokens outside the server.
+   */
+  digestFor(selectedVersionIds: readonly string[]): string;
+}
+
+/**
+ * Loads all comments (roots and replies) and pinned share links for `versionIds` in two queries,
+ * producing both per-version counts and a deterministic impact fingerprint for any subset of those
+ * versions.
+ */
+async function loadImpactSnapshot(
   db: Db,
   versionIds: readonly string[],
   now: number,
-): Promise<Map<string, VersionImpactCounts>> {
+): Promise<ImpactSnapshot> {
   const counts = new Map<string, VersionImpactCounts>();
   for (const id of versionIds) {
     counts.set(id, {
@@ -138,72 +147,138 @@ async function loadImpactCounts(
       totalPinnedShares: 0,
     });
   }
-  if (versionIds.length === 0) return counts;
+  if (versionIds.length === 0) {
+    return {
+      counts,
+      digestFor: () => createHash('sha256').update('empty').digest('base64url'),
+    };
+  }
 
   const commentRows = await db
     .selectFrom('comments')
-    .select(['version_id', 'status', sql<number>`count(*)`.as('cnt')])
+    .select([
+      'id',
+      'version_id',
+      'parent_id',
+      'status',
+      'updated_at',
+      'edited_at',
+      'resolved_at',
+      'resolved_by',
+      'resolved_in_version_id',
+      'body',
+    ])
     .where('version_id', 'in', [...versionIds])
-    .where('parent_id', 'is', null)
-    .groupBy(['version_id', 'status'])
+    .orderBy('version_id', 'asc')
+    .orderBy('id', 'asc')
     .execute();
+
   for (const row of commentRows) {
+    if (row.parent_id !== null) continue;
     const entry = counts.get(row.version_id);
+    // `where('version_id', 'in', versionIds)` guarantees every row's version_id was seeded in `counts`.
     if (entry === undefined) continue;
-    const n = Number(row.cnt);
-    if (row.status === 'open') entry.openThreads += n;
-    else entry.resolvedThreads += n;
+    if (row.status === 'open') entry.openThreads += 1;
+    else entry.resolvedThreads += 1;
   }
 
   // Only pinned share links (`version_id` is non-null). Follow-latest links (`version_id` is null)
   // are never touched by historical version cleanup.
   const shareRows = await db
     .selectFrom('share_links')
-    .select(['version_id', 'revoked_at', 'expires_at'])
+    .select(['id', 'version_id', 'revoked_at', 'expires_at', 'allow_comments'])
     .where('version_id', 'in', [...versionIds])
+    .orderBy('version_id', 'asc')
+    .orderBy('id', 'asc')
     .execute();
-  for (const row of shareRows) {
-    if (row.version_id === null) continue;
-    const entry = counts.get(row.version_id);
-    if (entry === undefined) continue;
-    entry.totalPinnedShares += 1;
-    const active = row.revoked_at === null && (row.expires_at === null || row.expires_at > now);
-    if (active) entry.activePinnedShares += 1;
-  }
 
-  return counts;
+  const annotatedShares = shareRows.map((row) => {
+    const active = row.revoked_at === null && (row.expires_at === null || row.expires_at > now);
+    if (row.version_id !== null) {
+      const entry = counts.get(row.version_id);
+      if (entry !== undefined) {
+        entry.totalPinnedShares += 1;
+        if (active) entry.activePinnedShares += 1;
+      }
+    }
+    return { row, active };
+  });
+
+  return {
+    counts,
+    digestFor(selectedVersionIds: readonly string[]): string {
+      const selected = new Set(selectedVersionIds);
+      const hash = createHash('sha256');
+      hash.update('c:');
+      for (const row of commentRows) {
+        if (!selected.has(row.version_id)) continue;
+        hash.update(
+          JSON.stringify([
+            row.version_id,
+            row.id,
+            row.parent_id,
+            row.status,
+            row.updated_at,
+            row.edited_at,
+            row.resolved_at,
+            row.resolved_by,
+            row.resolved_in_version_id,
+            row.body,
+          ]),
+        );
+        hash.update('\n');
+      }
+      hash.update('s:');
+      for (const { row, active } of annotatedShares) {
+        if (row.version_id === null || !selected.has(row.version_id)) continue;
+        hash.update(
+          JSON.stringify([
+            row.version_id,
+            row.id,
+            row.revoked_at,
+            row.expires_at,
+            row.allow_comments,
+            active ? 1 : 0,
+          ]),
+        );
+        hash.update('\n');
+      }
+      return hash.digest('base64url');
+    },
+  };
 }
 
-/** Total bytes of stored blobs referenced ONLY by `targetVersionIds` and no other surviving version. */
+/**
+ * Total bytes of stored blobs referenced ONLY by `targetVersionIds` and no other surviving version.
+ * Uses a single version-id-bounded subquery (at most `2 * VERSION_CLEANUP_MAX_TARGETS` bind
+ * parameters) so versions with up to 10,000 files never exceed SQLite/Postgres parameter limits.
+ */
 async function computeUniqueBlobBytes(
   db: Db,
   targetVersionIds: readonly string[],
 ): Promise<number> {
   if (targetVersionIds.length === 0) return 0;
-  const targetShas = await db
+  const ids = [...targetVersionIds];
+  const targetShas = db
     .selectFrom('version_files')
     .select('sha256')
     .distinct()
-    .where('version_id', 'in', [...targetVersionIds])
-    .execute();
-  if (targetShas.length === 0) return 0;
-  const shas = targetShas.map((r) => r.sha256);
-
-  const sharedRows = await db
-    .selectFrom('version_files')
-    .select('sha256')
-    .distinct()
-    .where('sha256', 'in', shas)
-    .where('version_id', 'not in', [...targetVersionIds])
-    .execute();
-  const shared = new Set(sharedRows.map((r) => r.sha256));
-  const uniqueShas = shas.filter((s) => !shared.has(s));
-  if (uniqueShas.length === 0) return 0;
-
+    .where('version_id', 'in', ids)
+    .as('target_shas');
   const row = await db
-    .selectFrom('blobs')
-    .select(sql<number>`coalesce(sum(size), 0)`.as('bytes'))
-    .where('sha256', 'in', uniqueShas)
+    .selectFrom(targetShas)
+    .innerJoin('blobs', 'blobs.sha256', 'target_shas.sha256')
+    .select(sql<number>`coalesce(sum(blobs.size), 0)`.as('bytes'))
+    .where(({ exists, not, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('version_files as other_vf')
+            .select(sql.lit(1).as('one'))
+            .whereRef('other_vf.sha256', '=', 'target_shas.sha256')
+            .where('other_vf.version_id', 'not in', ids),
+        ),
+      ),
+    )
     .executeTakeFirst();
   return Number(row?.bytes ?? 0);
 }
@@ -307,8 +382,8 @@ export async function previewVersionCleanup(
 
   const { candidates, totalVersions, nextCursor } = await selectCandidates(db, artifact, input);
   const candidateIds = candidates.map((v) => v.id);
-  const [counts, publishers] = await Promise.all([
-    loadImpactCounts(db, candidateIds, now),
+  const [snapshot, publishers] = await Promise.all([
+    loadImpactSnapshot(db, candidateIds, now),
     getPublishers(db, candidates),
   ]);
 
@@ -317,7 +392,7 @@ export async function previewVersionCleanup(
   const targetVersionIds: string[] = [];
 
   for (const v of candidates) {
-    const c = counts.get(v.id) ?? {
+    const c = snapshot.counts.get(v.id) ?? {
       openThreads: 0,
       resolvedThreads: 0,
       activePinnedShares: 0,
@@ -383,10 +458,7 @@ export async function previewVersionCleanup(
     targetVersionIds,
     allowOpenComments: input.allowOpenComments,
     allowPinnedShares: input.allowPinnedShares,
-    openThreadCount: impact.open_thread_count,
-    totalThreadCount: impact.total_thread_count,
-    activePinnedShareCount: impact.active_pinned_share_count,
-    totalPinnedShareCount: impact.total_pinned_share_count,
+    impactDigest: snapshot.digestFor(targetVersionIds),
   });
 
   return {
@@ -468,18 +540,14 @@ export async function executeVersionCleanup(
     }
 
     const targetIds = rows.map((v) => v.id);
-    const counts = await loadImpactCounts(trx, targetIds, now);
+    const snapshot = await loadImpactSnapshot(trx, targetIds, now);
     let openThreadCount = 0;
-    let totalThreadCount = 0;
     let activePinnedShareCount = 0;
-    let totalPinnedShareCount = 0;
     for (const id of targetIds) {
-      const c = counts.get(id);
+      const c = snapshot.counts.get(id);
       if (c === undefined) continue;
       openThreadCount += c.openThreads;
-      totalThreadCount += c.openThreads + c.resolvedThreads;
       activePinnedShareCount += c.activePinnedShares;
-      totalPinnedShareCount += c.totalPinnedShares;
     }
 
     if (!input.allowOpenComments && openThreadCount > 0) {
@@ -496,10 +564,7 @@ export async function executeVersionCleanup(
       targetVersionIds: targetIds,
       allowOpenComments: input.allowOpenComments,
       allowPinnedShares: input.allowPinnedShares,
-      openThreadCount,
-      totalThreadCount,
-      activePinnedShareCount,
-      totalPinnedShareCount,
+      impactDigest: snapshot.digestFor(targetIds),
     });
     if (!safeEqual(input.confirmationToken, expectedToken)) {
       throw conflict(t('version.cleanup.stalePreview'));
