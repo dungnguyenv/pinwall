@@ -87,7 +87,7 @@ export function CommentPanel({
       {/* The title row carries the actions; the filter gets a row of its own below. */}
       <div className="flex shrink-0 flex-col gap-2.5 border-border border-b px-4 pt-3 pb-3">
         {dock ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <h2 id={headingId} className="mr-auto font-semibold text-fg text-md">
               {t('web.comments.title')}
             </h2>
@@ -120,8 +120,10 @@ export function CommentPanel({
                 leadingIcon={<Plus />}
                 onClick={onAddComment}
                 aria-keyshortcuts={ariaKeyShortcuts(['c'])}
+                // The docked panel is narrow: with a wide font this row must shrink, not overflow.
+                className="min-w-0 shrink px-2"
               >
-                {t('web.comments.add')}
+                <span className="truncate">{t('web.comments.add')}</span>
               </Button>
             ) : null}
             <IconButton
