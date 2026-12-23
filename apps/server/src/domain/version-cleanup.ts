@@ -119,7 +119,6 @@ function normalizeNumbers(numbers: readonly number[]): number[] {
 }
 
 interface ImpactSnapshot {
-  /** Returns counts for a version id loaded into this snapshot; throws on an invariant violation. */
   countsFor(versionId: string): VersionImpactCounts;
   /**
    * Computes a deterministic SHA-256 fingerprint over every comment (roots, replies, bodies,
@@ -127,17 +126,6 @@ interface ImpactSnapshot {
    * `selectedVersionIds`. Never exposes comment bodies or share tokens outside the server.
    */
   digestFor(selectedVersionIds: readonly string[]): string;
-}
-
-function requireCounts(
-  counts: ReadonlyMap<string, VersionImpactCounts>,
-  versionId: string,
-): VersionImpactCounts {
-  const entry = counts.get(versionId);
-  if (entry === undefined) {
-    throw new Error(`Missing version cleanup impact counts for version ${versionId}`);
-  }
-  return entry;
 }
 
 /**
@@ -159,9 +147,14 @@ async function loadImpactSnapshot(
       totalPinnedShares: 0,
     });
   }
+  // `counts` is pre-populated for every id in `versionIds` and every query below filters by
+  // `version_id IN (versionIds)`, so lookup for any member version id is always defined.
+  const countsFor = (versionId: string): VersionImpactCounts =>
+    counts.get(versionId) as VersionImpactCounts;
+
   if (versionIds.length === 0) {
     return {
-      countsFor: (id) => requireCounts(counts, id),
+      countsFor,
       digestFor: () => createHash('sha256').update('empty').digest('base64url'),
     };
   }
@@ -189,35 +182,32 @@ async function loadImpactSnapshot(
     // Only thread roots (`parent_id === null`) contribute to open/resolved thread counts; replies
     // are still hashed into `digestFor` below.
     if (row.parent_id !== null) continue;
-    const entry = requireCounts(counts, row.version_id);
+    const entry = countsFor(row.version_id);
     if (row.status === 'open') entry.openThreads += 1;
     else entry.resolvedThreads += 1;
   }
 
   // Only pinned share links (`version_id` is non-null). Follow-latest links (`version_id` is null)
-  // are never matched by `IN (...)` and are never touched by historical version cleanup.
+  // never match `IN (non-null ids)` and are never touched by historical version cleanup.
   const shareRows = await db
     .selectFrom('share_links')
     .select(['id', 'version_id', 'revoked_at', 'expires_at', 'allow_comments'])
     .where('version_id', 'in', [...versionIds])
+    .$narrowType<{ version_id: string }>()
     .orderBy('version_id', 'asc')
     .orderBy('id', 'asc')
     .execute();
 
   const annotatedShares = shareRows.map((row) => {
-    const versionId = row.version_id;
-    if (versionId === null) {
-      throw new Error(`Pinned share link query returned null version_id for share ${row.id}`);
-    }
     const active = row.revoked_at === null && (row.expires_at === null || row.expires_at > now);
-    const entry = requireCounts(counts, versionId);
+    const entry = countsFor(row.version_id);
     entry.totalPinnedShares += 1;
     if (active) entry.activePinnedShares += 1;
-    return { row, versionId, active };
+    return { row, active };
   });
 
   return {
-    countsFor: (id) => requireCounts(counts, id),
+    countsFor,
     digestFor(selectedVersionIds: readonly string[]): string {
       const selected = new Set(selectedVersionIds);
       const hash = createHash('sha256');
@@ -241,11 +231,11 @@ async function loadImpactSnapshot(
         hash.update('\n');
       }
       hash.update('s:');
-      for (const { row, versionId, active } of annotatedShares) {
-        if (!selected.has(versionId)) continue;
+      for (const { row, active } of annotatedShares) {
+        if (!selected.has(row.version_id)) continue;
         hash.update(
           JSON.stringify([
-            versionId,
+            row.version_id,
             row.id,
             row.revoked_at,
             row.expires_at,
@@ -341,20 +331,17 @@ async function selectCandidates(
   const limit = Math.min(Math.max(input.limit ?? 50, 1), VERSION_CLEANUP_MAX_TARGETS);
 
   // Determine the cutoff by counting surviving versions (never assuming consecutive numbers).
-  const kept = await db
+  // Undefined when fewer than `keepRecent` versions exist (e.g. 2 surviving versions with keepRecent=3).
+  const oldestKept = await db
     .selectFrom('versions')
     .select(['id', 'number'])
     .where('artifact_id', '=', artifact.id)
     .orderBy('number', 'desc')
-    .limit(input.keepRecent)
-    .execute();
-  // Triggered when the artifact has <= `keepRecent` surviving versions (nothing older to prune).
-  if (kept.length < input.keepRecent) {
-    return { candidates: [], totalVersions, nextCursor: null };
-  }
-  const oldestKept = kept[kept.length - 1];
+    .offset(input.keepRecent - 1)
+    .limit(1)
+    .executeTakeFirst();
   if (oldestKept === undefined) {
-    throw new Error('Expected at least one kept version when kept.length >= keepRecent >= 1');
+    return { candidates: [], totalVersions, nextCursor: null };
   }
 
   let query = db
