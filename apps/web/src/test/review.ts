@@ -133,6 +133,7 @@ export function serveReview(
   server.use(
     http.get(`${API}/projects/prj_2`, () => HttpResponse.json(launchSite)),
     http.get(`${API}/artifacts/art_1`, () => HttpResponse.json(state.artifact)),
+    http.get(`${API}/webhooks`, () => HttpResponse.json({ items: [] })),
     http.get(`${API}/artifacts/art_1/versions`, ({ request }) => {
       const size = o.versionPage ?? state.versions.length;
       const from = Number(new URL(request.url).searchParams.get('cursor') ?? 0);

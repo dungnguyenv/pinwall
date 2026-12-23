@@ -134,6 +134,7 @@ An agent reads the list of tools, with a short description of each, when it conn
 | `create_download_session` | A one-time shell command that downloads a version into a folder |
 | `edit_artifact` | Replaces text in, writes or deletes files on the server, as a new version |
 | `set_external_action` | Sets, replaces or removes an artifact's button: a link or a webhook |
+| `set_external_links` | Replaces or removes the list of links beside that button, at most 10 |
 | `move_artifacts` | Moves up to 50 artifacts to another project or folder, links and history kept |
 | `create_publish_session` | A one-time upload URL and the shell command that publishes a folder or a file to it |
 | `publish_inline` | Publishes text files passed in the call, for agents without a shell |
@@ -168,6 +169,11 @@ An artifact's button (its external action) opens a link or sends a
 published, for anyone who may change it in the web app, and says what it replaced. `get_project`
 lists the webhooks the project can use, and `get_artifact` shows the action. New versions keep it.
 No tool presses the button: a person does.
+
+An artifact can also have up to 10 links beside its button, for example to a design document, a
+dashboard and an issue tracker. `set_external_links` replaces the whole list, so to add one the agent
+reads the list with `get_artifact` and sends it back with the new link; its answer says what it
+replaced. The list and the button are separate: changing one leaves the other as it is.
 
 `read_file`, `create_download_session` and `list_comments` share a limit of 600 calls an hour per
 person.

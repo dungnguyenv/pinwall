@@ -1,7 +1,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { UserRow } from '../../src/db/schema.ts';
-import { parseExternalAction } from '../../src/domain/external-action.ts';
+import { parseExternalAction, parseExternalLinks } from '../../src/domain/external-action.ts';
 import { restoreVersion } from '../../src/domain/versions.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
 import { t } from '../../src/lib/i18n.ts';
@@ -15,6 +15,10 @@ import { userWithEmail, webhookEnv } from '../helpers/webhooks.ts';
 
 const T = Date.UTC(2026, 11, 17);
 const URL_1 = 'https://tracker.example.test/T-42';
+const DOC = { label: 'Design doc', url: 'https://docs.example.test/d/42' };
+const DASH = { label: 'Dashboard', url: 'https://grafana.example.test/d/7' };
+const DOC_LINE = `- "Design doc" opens ${DOC.url}`;
+const DASH_LINE = `- "Dashboard" opens ${DASH.url}`;
 /** Every part of it but the name and title is for the admin only. */
 const HOOK = {
   name: 'multica-autopilot',
@@ -56,6 +60,15 @@ async function storedAction(ctx: TestContext, artifactId: string) {
   return parseExternalAction(row.external_action);
 }
 
+async function storedLinks(ctx: TestContext, artifactId: string) {
+  const row = await ctx.deps.db.db
+    .selectFrom('artifacts')
+    .select('external_links')
+    .where('id', '=', artifactId)
+    .executeTakeFirstOrThrow();
+  return parseExternalLinks(row.external_links);
+}
+
 describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect) => {
   let ctx: TestContext;
   let user: UserRow;
@@ -78,6 +91,8 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
 
   const set = (args: Record<string, unknown>) =>
     me.ok('set_external_action', { artifact_id: id, ...args });
+  const setLinks = async (links: unknown[]) =>
+    (await me.ok('set_external_links', { artifact_id: id, links })).split('\n');
 
   test('sets a link, replaces it with a webhook and removes that, naming the old one', async () => {
     const link = await set({ label: 'Open ticket', url: URL_1 });
@@ -147,6 +162,89 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
     expect(text).toContain(`get_project with project_id ${projectId}`);
   });
 
+  test('names the links that stay when there is no button to remove', async () => {
+    await setLinks([DOC, DASH]);
+    const lines = (await me.ok('set_external_action', { artifact_id: id, remove: true })).split(
+      '\n',
+    );
+    expect(lines.slice(0, 4)).toEqual([
+      `${id} has no external action, so there was nothing to remove.`,
+      'Its external links are separate and stay. set_external_links changes them:',
+      DOC_LINE,
+      DASH_LINE,
+    ]);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
+  });
+
+  test('sets, replaces and removes links, naming the old ones', async () => {
+    const review = expect.stringMatching(new RegExp(`^Review page: .*/a/${id}$`));
+    expect(await setLinks([DOC])).toEqual([`Set 1 external link of ${id}:`, DOC_LINE, review]);
+    expect(await setLinks([DASH, DOC])).toEqual([
+      `Set 2 external links of ${id}:`,
+      DASH_LINE,
+      DOC_LINE,
+      'They replaced:',
+      DOC_LINE,
+      review,
+    ]);
+    expect(await storedLinks(ctx, id)).toEqual([DASH, DOC]);
+    expect((await setLinks([DASH, DOC])).join()).not.toContain('replaced');
+
+    expect(await setLinks([])).toEqual([
+      `Removed the external links of ${id}. They were:`,
+      DASH_LINE,
+      DOC_LINE,
+      review,
+    ]);
+    expect(await storedLinks(ctx, id)).toEqual([]);
+    expect(await setLinks([])).toEqual([t('mcp.links.none', { id }), review]);
+  });
+
+  test('says that the link of the button stays', async () => {
+    await set({ label: 'Open ticket', url: URL_1 });
+    const stays = `Its button is separate and stays: button "Open ticket" opens ${URL_1}`;
+    for (const links of [[DOC], []]) {
+      expect((await setLinks(links)).at(-2)).toBe(stays);
+      expect(await storedAction(ctx, id)).toEqual({ label: 'Open ticket', url: URL_1 });
+    }
+    await set({ label: 'Request update', webhook: HOOK.name });
+    expect((await setLinks([DOC])).join()).not.toContain('separate');
+    await set({ remove: true });
+    expect((await setLinks([])).join()).not.toContain('separate');
+  });
+
+  test('a call without links, or with bad ones, is refused and clears nothing', async () => {
+    await setLinks([DOC]);
+    for (const args of [
+      {},
+      { links: null },
+      { links: Array.from({ length: 11 }, () => DASH) },
+      { links: [{ label: 'Go', url: 'javascript:alert(1)' }] },
+      { links: [{ label: 'Go', webhook: HOOK.name }] },
+    ]) {
+      expect(await me.refused('set_external_links', { artifact_id: id, ...args })).toMatch(/links/);
+    }
+    expect(await storedLinks(ctx, id)).toEqual([DOC]);
+  });
+
+  test('setting a webhook keeps the links', async () => {
+    await setLinks([DOC, DASH]);
+    await set({ label: 'Request update', webhook: HOOK.name });
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
+  });
+
+  test('get_artifact lists the links in full, one a line', async () => {
+    const get = async () => (await me.ok('get_artifact', { artifact_id: id })).split('\n');
+    expect(await get()).not.toContain('External links:');
+
+    const long = { label: 'Long\nlabel', url: `https://example.test/${'x'.repeat(2000)}` };
+    await setLinks([DOC, long]);
+    const lines = await get();
+    const at = lines.indexOf('External links:');
+    expect(at).toBeGreaterThan(0);
+    expect(lines.slice(at + 1, at + 3)).toEqual([DOC_LINE, `- "Long label" opens ${long.url}`]);
+  });
+
   test('get_artifact shows the action, on one line, and nothing when there is none', async () => {
     const get = () => me.ok('get_artifact', { artifact_id: id });
     expect(await get()).not.toContain('External action');
@@ -181,9 +279,10 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
     ctx.deps.config = configured;
   });
 
-  test('every way to make a new version keeps the action', async () => {
+  test('every way to make a new version keeps the action and the links', async () => {
     const action = { label: 'Request update', webhook: HOOK.name };
     await set(action);
+    await setLinks([DOC, DASH]);
     const current = async () =>
       (
         await ctx.deps.db.db
@@ -200,6 +299,7 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
       files: [{ path: 'index.html', content: '<p>two</p>' }],
     });
     expect(await storedAction(ctx, id)).toEqual(action);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
 
     const session = await me.ok('create_publish_session', {
       artifact_id: id,
@@ -209,6 +309,7 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
     const up = await ctx.app.request(uploadUrlOf(session), { method: 'POST', body });
     expect(up.status).toBe(201);
     expect(await storedAction(ctx, id)).toEqual(action);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
 
     await me.ok('edit_artifact', {
       artifact_id: id,
@@ -216,9 +317,11 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
       edits: [{ op: 'replace', path: 'index.html', old_string: 'three', new_string: 'four' }],
     });
     expect(await storedAction(ctx, id)).toEqual(action);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
 
     await restoreVersion(ctx.deps, user, id, 1, await current());
     expect(await storedAction(ctx, id)).toEqual(action);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
   });
 });
 
@@ -292,6 +395,9 @@ describe.each(dialects)('external actions over MCP, personal mode, on %s', (dial
     for (const who of [ed, vi]) {
       const text = await who.refused('set_external_action', { artifact_id: artifact.id, ...link });
       expect(text).toContain(t('spaces.role.editArtifact'));
+      expect(
+        await who.refused('set_external_links', { artifact_id: artifact.id, links: [link] }),
+      ).toContain(t('spaces.role.editArtifact'));
     }
     const published = await ed.ok('publish_inline', {
       project_id: artifact.project_id,
@@ -299,22 +405,26 @@ describe.each(dialects)('external actions over MCP, personal mode, on %s', (dial
     });
     const mine = /artifact_id (art_\S+)\)/.exec(published)?.[1] ?? '';
     await ed.ok('set_external_action', { artifact_id: mine, ...link });
+    await ed.ok('set_external_links', { artifact_id: mine, links: [link] });
   });
 });
 
-test('set_external_action says when to use it and that it can replace a button', async () => {
-  const ctx = await createTestContext({ clock: new FixedClock(T) });
-  const { user } = await createSignedInUser(ctx, { kind: 'oidc' });
-  const { client } = await agentOf(ctx, user);
-  const tool = (await client.listTools()).tools.find((x) => x.name === 'set_external_action');
-  expect(tool?.description).toMatch(/^Only when the user or the project's instructions ask/);
-  expect(tool?.description).toMatch(/not .*comment/i);
-  expect(tool?.annotations).toMatchObject({
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  });
-  await client.close();
-  await ctx.close();
-});
+test.each(['set_external_action', 'set_external_links'])(
+  '%s says when to use it and that it can replace what is there',
+  async (name) => {
+    const ctx = await createTestContext({ clock: new FixedClock(T) });
+    const { user } = await createSignedInUser(ctx, { kind: 'oidc' });
+    const { client } = await agentOf(ctx, user);
+    const tool = (await client.listTools()).tools.find((x) => x.name === name);
+    expect(tool?.description).toMatch(/^Only when the user or the project's instructions ask/);
+    expect(tool?.description).toMatch(/not .*comment/i);
+    expect(tool?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+    await client.close();
+    await ctx.close();
+  },
+);

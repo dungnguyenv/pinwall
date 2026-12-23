@@ -124,7 +124,8 @@ can do it as that person, with `set_external_action` and the webhook's name.
 
 ## What people see
 
-The button sits where a link action does: in the top bar on wide screens, in the menu on phones.
+The button sits in the top bar on wide screens and in the menu on phones, after the artifact's links
+when it has any. An artifact has at most one webhook button, and up to 10 links beside it.
 Pressing it opens a confirmation, "Sends *label* for version *n* of *artifact*", with **Send** and
 **Cancel**.
 
@@ -184,8 +185,8 @@ PINWALL_WEBHOOKS_FILE=/run/secrets/pinwall-webhooks
 In personal mode, add `"owners": ["lead@example.com"]` to the webhook: it is then available on the
 projects that person owns.
 
-An editor then opens **Configure external action…** in the artifact's review menu, chooses
-**Send to a webhook**, picks **Multica autopilot** and gives the button a label such as
+An editor then opens **Links and webhook…** in the artifact's review menu, picks
+**Multica autopilot** under **Webhook button** and gives the button a label such as
 "Request update". The autopilot's agent gets the review link and does the rest.
 
 ## Writing the receiver
