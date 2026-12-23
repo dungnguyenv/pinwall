@@ -197,7 +197,9 @@ A new tool rather than a `links` field on `set_external_action` **(builder's cal
 exactly one of `url`, `webhook` and `remove`, and a fourth choice that acts on a different field would
 make it easy to remove the wrong thing. The cost is one more description in every session.
 
-`set_external_action` does not change.
+`set_external_action` changes in one answer only: when `remove: true` finds no action but the artifact
+has links, it lists them and names `set_external_links`. The page shows a link from either field as a
+button, so without this an agent asked to remove one would report that there is nothing there.
 
 ### 8.2 `get_artifact`
 

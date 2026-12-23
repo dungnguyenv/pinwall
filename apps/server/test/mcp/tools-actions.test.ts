@@ -162,6 +162,20 @@ describe.each(dialects)('external actions over MCP, team mode, on %s', (dialect)
     expect(text).toContain(`get_project with project_id ${projectId}`);
   });
 
+  test('names the links that stay when there is no button to remove', async () => {
+    await setLinks([DOC, DASH]);
+    const lines = (await me.ok('set_external_action', { artifact_id: id, remove: true })).split(
+      '\n',
+    );
+    expect(lines.slice(0, 4)).toEqual([
+      `${id} has no external action, so there was nothing to remove.`,
+      'Its external links are separate and stay. set_external_links changes them:',
+      DOC_LINE,
+      DASH_LINE,
+    ]);
+    expect(await storedLinks(ctx, id)).toEqual([DOC, DASH]);
+  });
+
   test('sets, replaces and removes links, naming the old ones', async () => {
     const review = expect.stringMatching(new RegExp(`^Review page: .*/a/${id}$`));
     expect(await setLinks([DOC])).toEqual([`Set 1 external link of ${id}:`, DOC_LINE, review]);

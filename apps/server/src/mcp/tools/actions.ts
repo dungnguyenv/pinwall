@@ -72,10 +72,15 @@ async function summaryOf(deps: AppDeps, scope: Scope, row: ArtifactRow) {
   return summary;
 }
 
-/** An artifact's action in words, or null when it has none, and its review link. */
+/** An artifact's action in words, or null when it has none, its links and its review link. */
 async function shownAction(deps: AppDeps, scope: Scope, row: ArtifactRow) {
-  const { external_action: action, links } = await summaryOf(deps, scope, row);
-  return { text: action === undefined ? null : describeAction(action), review: links.review };
+  const summary = await summaryOf(deps, scope, row);
+  const { external_action: action, external_links: externalLinks = [], links } = summary;
+  return {
+    text: action === undefined ? null : describeAction(action),
+    externalLinks: describeLinks(externalLinks),
+    review: links.review,
+  };
 }
 
 /**
@@ -122,6 +127,10 @@ export const actionTools: ToolModule = (server, ctx) => {
           lines.push(t('mcp.action.removed', { id }), t('mcp.action.was', { action: before.text }));
         } else {
           lines.push(t('mcp.action.none', { id }));
+          // The page shows these as buttons too, so the one to remove may be among them.
+          if (after.externalLinks.length > 0) {
+            lines.push(t('mcp.action.linksStay'), ...after.externalLinks);
+          }
         }
         return [...lines, t('mcp.action.review', { url: after.review })].join('\n');
       },

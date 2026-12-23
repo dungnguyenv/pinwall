@@ -1340,6 +1340,7 @@
   "mcp.action.removed": "Removed the external action of {{id}}.",
   "mcp.action.was": "It was: {{action}}",
   "mcp.action.none": "{{id}} has no external action, so there was nothing to remove.",
+  "mcp.action.linksStay": "Its external links are separate and stay. set_external_links changes them:",
   "mcp.action.review": "Review page: {{url}}",
   "mcp.action.oneOf": "Pass exactly one of url, webhook or remove: true.",
   "mcp.action.needLabel": "A button needs a label: pass label with url or webhook.",
