@@ -210,7 +210,6 @@
   "web.artifact.unavailable": "Artifact not available",
   "web.artifact.versionShort": "v{{number}}",
   "web.artifact.meta": "{{version}} · {{time}}",
-  "web.artifact.inProject": "{{project}} · {{meta}}",
   "web.artifact.place": "{{project}} / {{folder}}",
   "web.artifact.pdfViewOnly": "PDF · View only",
   "web.artifact.comments_one": "{{count}} comment",

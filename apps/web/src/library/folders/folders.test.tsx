@@ -266,26 +266,29 @@ test('files dropped on a folder page are published into that folder', async () =
   await waitFor(() => expect(queryClient.isFetching()).toBe(0), TIMEOUT);
 });
 
-test('All artifacts in the list view says which folder an artifact is in', async () => {
-  serveSidebar({ projects: [launchSite] });
-  serveArtifacts(() =>
-    HttpResponse.json(
-      fx.page([
-        { ...pricing, folder: { id: 'fld_1', name: 'Design docs' } },
-        fx.artifact({ id: 'art_2', name: 'Roadmap', project_id: 'prj_2' }),
-      ]),
-    ),
-  );
-  const { user } = renderRoute('/', { me });
-  await user.click(await screen.findByRole('radio', { name: 'List' }, TIMEOUT));
-  const list = screen.getByRole('list', { name: /artifacts/i });
-  expect(within(list).getByRole('link', { name: artifactLink('Pricing') })).toHaveTextContent(
-    'Launch site / Design docs · v1',
-  );
-  expect(within(list).getByRole('link', { name: artifactLink('Roadmap') })).toHaveTextContent(
-    'Launch site · v1',
-  );
-});
+test.each(['Grid', 'List'])(
+  'All artifacts in the %s view says which folder an artifact is in',
+  async (view) => {
+    serveSidebar({ projects: [launchSite] });
+    serveArtifacts(() =>
+      HttpResponse.json(
+        fx.page([
+          { ...pricing, folder: { id: 'fld_1', name: 'Design docs' } },
+          fx.artifact({ id: 'art_2', name: 'Roadmap', project_id: 'prj_2' }),
+        ]),
+      ),
+    );
+    const { user } = renderRoute('/', { me });
+    await user.click(await screen.findByRole('radio', { name: view }, TIMEOUT));
+    const list = screen.getByRole('list', { name: /artifacts/i });
+    expect(within(list).getByRole('link', { name: artifactLink('Pricing') })).toHaveTextContent(
+      'Launch site / Design docs v1',
+    );
+    expect(within(list).getByRole('link', { name: artifactLink('Roadmap') })).toHaveTextContent(
+      'Launch site v1',
+    );
+  },
+);
 
 /** The accessible text of a menu item: its label, without the icon and the key hint. */
 const labelOf = (item: HTMLElement) =>

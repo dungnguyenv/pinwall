@@ -189,10 +189,10 @@ test('on the project page a tag lists the whole project, folders hidden, places 
   expect(lists).toContain('?project_id=prj_2&tag=ux&limit=48');
   // Each card says where it sits: in a folder, or at the top of the project.
   expect(within(list).getByRole('link', { name: artifactLink('Pricing') })).toHaveTextContent(
-    'Launch site / Design docs · v1',
+    'Launch site / Design docs v1',
   );
   expect(within(list).getByRole('link', { name: artifactLink('Roadmap') })).toHaveTextContent(
-    'Launch site · v1',
+    'Launch site v1',
   );
 
   // Clearing it brings the folders back.

@@ -16,6 +16,13 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   so an agent no longer publishes them again. Who may move what is as it was in the REST API.
   Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
 
+### Changed
+
+- **All artifacts and search name the project of each artifact**
+  ([#38](https://github.com/dungnguyenv/pinwall/issues/38)), and its folder when it is in one, on a
+  line above the name. The cards did not show it before, and the list view had it in front of the
+  version. A project filtered by a tag shows it the same way.
+
 ## 1.10.0
 
 ### Upgrading from 1.9
