@@ -13,7 +13,11 @@ import type {
 } from '../../api/dto.ts';
 import { qk } from '../../api/keys.ts';
 import { useArtifact, useProject } from '../../api/library.ts';
-import { refreshPersonalStorage, usePersonalStorageStatus } from '../../api/personal-storage.ts';
+import {
+  getPersonalStorageStatus,
+  refreshPersonalStorage,
+  usePersonalStorageStatus,
+} from '../../api/personal-storage.ts';
 import { useMe } from '../../api/session.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
 import { reviewPath, useReviewGrant, useVersion, useVersions } from '../../api/versions.ts';
@@ -336,19 +340,45 @@ function Review({
     isHtmlArtifact && showingCurrent && held?.n === current
       ? (artifact.current_version?.id ?? null)
       : null;
-  const storageStatus = usePersonalStorageStatus(artifactId, isHtmlArtifact);
+  const statusVersionId = isHtmlArtifact ? (artifact.current_version?.id ?? null) : null;
+  const storageStatus = usePersonalStorageStatus(
+    artifactId,
+    me.id,
+    statusVersionId,
+    isHtmlArtifact,
+  );
+  const loadStorageStatus = useCallback(
+    () =>
+      queryClient.fetchQuery({
+        queryKey: qk.personalStorageStatus(artifactId, me.id, statusVersionId),
+        queryFn: () => getPersonalStorageStatus(me.id, artifactId),
+      }),
+    [queryClient, artifactId, me.id, statusVersionId],
+  );
   const onStorageMutated = useCallback(
     () => refreshPersonalStorage(queryClient, artifactId),
     [queryClient, artifactId],
   );
+  const onStorageAccountMismatch = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: qk.me }),
+    [queryClient],
+  );
+  const alignedStorageStatus =
+    storageStatus.data !== undefined &&
+    storageStatus.data.artifact_id === artifactId &&
+    (statusVersionId === null || storageStatus.data.current_version_id === statusVersionId)
+      ? storageStatus.data
+      : undefined;
   const storageBridge = useStorageBridge({
     userId: me.id,
     artifactId,
     currentVersionId: activeCurrentVersionId,
     proof: activeCurrentVersionId !== null ? held?.grant.storage_proof : undefined,
     expiresAt: activeCurrentVersionId !== null ? held?.grant.expires_at : undefined,
-    status: storageStatus.data,
+    status: alignedStorageStatus,
+    loadStatus: loadStorageStatus,
     onMutated: onStorageMutated,
+    onAccountMismatch: onStorageAccountMismatch,
   });
   const frameBridge = useMemo(
     () => ({
@@ -366,10 +396,11 @@ function Review({
   );
   const showPersonalStorageMenu =
     isHtmlArtifact &&
-    storageStatus.data !== undefined &&
-    (storageStatus.data.entry_count > 0 ||
-      storageStatus.data.granted_version_id !== null ||
-      storageBridge.consentPromptOpen);
+    alignedStorageStatus !== undefined &&
+    (alignedStorageStatus.entry_count > 0 ||
+      alignedStorageStatus.granted_version_id !== null ||
+      storageBridge.consentPromptOpen ||
+      storageBridge.hasActivity);
   // A page that takes no comments (a PDF) has no comment mode: it goes off, and stays off until
   // the frame shows a page that takes comments.
   const viewOnly = bridge.readOnly;
@@ -406,11 +437,20 @@ function Review({
     onEvent: (e: LiveEvent) => {
       switch (e.type) {
         case 'version.published':
-          invalidate(qk.artifact(artifactId), qk.versions(artifactId));
+          invalidate(
+            qk.artifact(artifactId),
+            qk.versions(artifactId),
+            qk.personalStorageStatusPrefix(artifactId),
+          );
           break;
         case 'version.deleted':
           if (e.number === versionParam) setGoneNumber(e.number);
-          invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope));
+          invalidate(
+            qk.artifact(artifactId),
+            qk.versions(artifactId),
+            qk.threads(backend.scope),
+            qk.personalStorageStatusPrefix(artifactId),
+          );
           break;
         case 'artifact.deleted':
           void queryClient.invalidateQueries({ queryKey: qk.artifactLists, refetchType: 'none' });
@@ -421,7 +461,12 @@ function Review({
       }
     },
     onResync: () =>
-      invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope)),
+      invalidate(
+        qk.artifact(artifactId),
+        qk.versions(artifactId),
+        qk.threads(backend.scope),
+        qk.personalStorageStatusPrefix(artifactId),
+      ),
   });
 
   // Actions, shared by the controls and the keys.
@@ -649,19 +694,22 @@ function Review({
       )}
       {!full &&
       storageBridge.consentPromptOpen &&
-      storageStatus.data !== undefined &&
-      !storageStatus.data.granted_for_current &&
-      showingCurrent ? (
+      alignedStorageStatus !== undefined &&
+      !alignedStorageStatus.granted_for_current &&
+      showingCurrent &&
+      activeCurrentVersionId !== null ? (
         <PersonalStorageConsentBanner
+          userId={me.id}
           artifact={artifact}
-          status={storageStatus.data}
+          status={alignedStorageStatus}
           onGranted={storageBridge.notifyGranted}
           onDeclined={storageBridge.notifyDeclined}
         />
       ) : null}
       <ArtifactPersonalStorageDialog
+        userId={me.id}
         artifact={artifact}
-        status={storageStatus.data}
+        status={alignedStorageStatus}
         showingCurrent={showingCurrent}
         open={storageDialogOpen}
         onOpenChange={setStorageDialogOpen}

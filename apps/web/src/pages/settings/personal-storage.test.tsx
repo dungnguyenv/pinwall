@@ -1,3 +1,4 @@
+import { PERSONAL_STORAGE_USER_HEADER } from '@pinwall/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { expect, test } from 'vitest';
@@ -55,8 +56,12 @@ test('shows total personal storage usage, redacts inaccessible artifacts, revoke
 
   serveSidebar();
   server.use(
-    http.get(`${API}/me/personal-storage`, () => HttpResponse.json(summary)),
-    http.delete(`${API}/artifacts/:id/personal-storage/grant`, ({ params }) => {
+    http.get(`${API}/me/personal-storage`, ({ request }) => {
+      expect(request.headers.get(PERSONAL_STORAGE_USER_HEADER)).toBe('usr_0000000000000000000a');
+      return HttpResponse.json(summary);
+    }),
+    http.delete(`${API}/artifacts/:id/personal-storage/grant`, ({ params, request }) => {
+      expect(request.headers.get(PERSONAL_STORAGE_USER_HEADER)).toBe('usr_0000000000000000000a');
       revokedId = String(params.id);
       summary = {
         ...summary,
@@ -73,7 +78,8 @@ test('shows total personal storage usage, redacts inaccessible artifacts, revoke
       };
       return new HttpResponse(null, { status: 204 });
     }),
-    http.delete(`${API}/artifacts/:id/personal-storage`, ({ params }) => {
+    http.delete(`${API}/artifacts/:id/personal-storage`, ({ params, request }) => {
+      expect(request.headers.get(PERSONAL_STORAGE_USER_HEADER)).toBe('usr_0000000000000000000a');
       clearedId = String(params.id);
       summary = {
         ...summary,

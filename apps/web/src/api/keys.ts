@@ -95,10 +95,15 @@ export const qk = {
   shareLinks: (id: string) => ['share-links', id] as const,
   shareInfo: (token: string) => ['share', 'info', token] as const,
   savedShares: ['saved-shares'] as const,
-  /** The signed-in person's personal storage consent and usage for one artifact. */
-  personalStorageStatus: (id: string) => ['personal-storage', 'status', id] as const,
+  /** Prefix for invalidating personal storage status queries of one artifact across versions/users. */
+  personalStorageStatusPrefix: (id: string) => ['personal-storage', 'status', id] as const,
+  /** The signed-in person's personal storage consent and usage for one artifact and version. */
+  personalStorageStatus: (id: string, userId: string, versionId: string | null) =>
+    ['personal-storage', 'status', id, userId, versionId] as const,
+  /** Prefix for invalidating every user's personal storage summary. */
+  myPersonalStorageAll: ['personal-storage', 'me'] as const,
   /** The signed-in person's personal storage summary across all artifacts (Settings). */
-  myPersonalStorage: ['personal-storage', 'me'] as const,
+  myPersonalStorage: (userId: string) => ['personal-storage', 'me', userId] as const,
   /** The files that changed between two versions; `null` while a side is not chosen. */
   diff: (id: string, from: number | null, to: number | null) => ['diff', id, from, to] as const,
   /** The unified diff of one text file between two versions. */

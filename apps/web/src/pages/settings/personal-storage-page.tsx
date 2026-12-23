@@ -5,12 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { errorMessage } from '../../api/client.ts';
 import type { UserPersonalStorageSummary } from '../../api/dto.ts';
+import { qk } from '../../api/keys.ts';
 import {
   clearArtifactPersonalStorage,
+  isAccountMismatchError,
   refreshPersonalStorage,
   revokePersonalStorage,
   useMyPersonalStorage,
 } from '../../api/personal-storage.ts';
+import { useMe } from '../../api/session.ts';
 import { reviewPath } from '../../api/versions.ts';
 import { formatBytes } from '../../lib/format.ts';
 import { usePageTitle } from '../../lib/page-title.ts';
@@ -36,11 +39,13 @@ export function PersonalStoragePage() {
   const { t } = useTranslation();
   usePageTitle(t('web.personalStorage.settingsTitle'));
   const queryClient = useQueryClient();
-  const query = useMyPersonalStorage();
+  const me = useMe().data;
+  const userId = me?.id;
+  const query = useMyPersonalStorage(userId);
   const [clearingItem, setClearingItem] = useState<StorageItem | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
-  if (query.isPending) {
+  if (userId === undefined || query.isPending) {
     return (
       <LoadingRegion label={t('web.common.loading')}>
         <Skeleton className="h-44 w-full rounded-lg" />
@@ -64,13 +69,16 @@ export function PersonalStoragePage() {
       : Math.min(100, (summary.total_bytes / summary.max_total_bytes) * 100);
 
   async function revoke(item: StorageItem) {
-    if (revokingId !== null) return;
+    if (revokingId !== null || userId === undefined) return;
     setRevokingId(item.artifact_id);
     try {
-      await revokePersonalStorage(item.artifact_id);
+      await revokePersonalStorage(userId, item.artifact_id);
       refreshPersonalStorage(queryClient, item.artifact_id);
       toast.success(t('web.personalStorage.revokedToast'));
     } catch (caught) {
+      if (isAccountMismatchError(caught)) {
+        void queryClient.invalidateQueries({ queryKey: qk.me });
+      }
       toast.error(errorMessage(caught, t));
     } finally {
       setRevokingId(null);
@@ -214,10 +222,17 @@ export function PersonalStoragePage() {
         confirmLabel={t('web.personalStorage.clearConfirm')}
         errorMessage={(caught) => errorMessage(caught, t)}
         onConfirm={async () => {
-          if (clearingItem === null) return;
-          await clearArtifactPersonalStorage(clearingItem.artifact_id);
-          refreshPersonalStorage(queryClient, clearingItem.artifact_id);
-          toast.success(t('web.personalStorage.clearedToast'));
+          if (clearingItem === null || userId === undefined) return;
+          try {
+            await clearArtifactPersonalStorage(userId, clearingItem.artifact_id);
+            refreshPersonalStorage(queryClient, clearingItem.artifact_id);
+            toast.success(t('web.personalStorage.clearedToast'));
+          } catch (caught) {
+            if (isAccountMismatchError(caught)) {
+              void queryClient.invalidateQueries({ queryKey: qk.me });
+            }
+            throw caught;
+          }
         }}
       />
     </>

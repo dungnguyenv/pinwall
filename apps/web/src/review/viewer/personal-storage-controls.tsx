@@ -4,11 +4,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../api/client.ts';
 import type { ArtifactSummary, PersonalStorageStatus } from '../../api/dto.ts';
+import { qk } from '../../api/keys.ts';
 import {
   clearArtifactPersonalStorage,
   grantPersonalStorage,
+  isAccountMismatchError,
   refreshPersonalStorage,
   revokePersonalStorage,
+  setPersonalStorageStatusCache,
 } from '../../api/personal-storage.ts';
 import { formatBytes } from '../../lib/format.ts';
 import { Badge, Button, ConfirmDialog, Dialog, toast } from '../../ui/index.ts';
@@ -18,14 +21,16 @@ import { Badge, Button, ConfirmDialog, Dialog, toast } from '../../ui/index.ts';
  * `window.pinwall.storage` on a version the user has not explicitly approved yet.
  */
 export function PersonalStorageConsentBanner({
+  userId,
   artifact,
   status,
   onGranted,
   onDeclined,
 }: {
+  userId: string;
   artifact: ArtifactSummary;
   status: PersonalStorageStatus;
-  onGranted(): void;
+  onGranted(updated: PersonalStorageStatus): void;
   onDeclined(): void;
 }) {
   const { t } = useTranslation();
@@ -40,11 +45,14 @@ export function PersonalStorageConsentBanner({
     if (busy || versionId === null || versionNumber === null) return;
     setBusy(true);
     try {
-      await grantPersonalStorage(artifact.id, versionId);
-      refreshPersonalStorage(queryClient, artifact.id);
-      onGranted();
+      const updated = await grantPersonalStorage(userId, artifact.id, versionId);
+      setPersonalStorageStatusCache(queryClient, userId, updated);
+      onGranted(updated);
       toast.success(t('web.personalStorage.grantedToast', { version: versionNumber }));
     } catch (caught) {
+      if (isAccountMismatchError(caught)) {
+        void queryClient.invalidateQueries({ queryKey: qk.me });
+      }
       toast.error(errorMessage(caught, t));
     } finally {
       setBusy(false);
@@ -94,6 +102,7 @@ export function PersonalStorageConsentBanner({
  * permanently clear only their own saved data.
  */
 export function ArtifactPersonalStorageDialog({
+  userId,
   artifact,
   status,
   showingCurrent,
@@ -102,12 +111,13 @@ export function ArtifactPersonalStorageDialog({
   onGranted,
   onRevoked,
 }: {
+  userId: string;
   artifact: ArtifactSummary;
   status: PersonalStorageStatus | undefined;
   showingCurrent: boolean;
   open: boolean;
   onOpenChange(open: boolean): void;
-  onGranted(): void;
+  onGranted(updated: PersonalStorageStatus): void;
   onRevoked(): void;
 }) {
   const { t } = useTranslation();
@@ -119,13 +129,16 @@ export function ArtifactPersonalStorageDialog({
     if (busy || !status?.current_version_id || !status.current_version_number) return;
     setBusy(true);
     try {
-      await grantPersonalStorage(artifact.id, status.current_version_id);
-      refreshPersonalStorage(queryClient, artifact.id);
-      onGranted();
+      const updated = await grantPersonalStorage(userId, artifact.id, status.current_version_id);
+      setPersonalStorageStatusCache(queryClient, userId, updated);
+      onGranted(updated);
       toast.success(
         t('web.personalStorage.grantedToast', { version: status.current_version_number }),
       );
     } catch (caught) {
+      if (isAccountMismatchError(caught)) {
+        void queryClient.invalidateQueries({ queryKey: qk.me });
+      }
       toast.error(errorMessage(caught, t));
     } finally {
       setBusy(false);
@@ -136,11 +149,23 @@ export function ArtifactPersonalStorageDialog({
     if (busy) return;
     setBusy(true);
     try {
-      await revokePersonalStorage(artifact.id);
-      refreshPersonalStorage(queryClient, artifact.id);
+      await revokePersonalStorage(userId, artifact.id);
+      if (status !== undefined) {
+        setPersonalStorageStatusCache(queryClient, userId, {
+          ...status,
+          granted_version_id: null,
+          granted_version_number: null,
+          granted_for_current: false,
+        });
+      } else {
+        refreshPersonalStorage(queryClient, artifact.id);
+      }
       onRevoked();
       toast.success(t('web.personalStorage.revokedToast'));
     } catch (caught) {
+      if (isAccountMismatchError(caught)) {
+        void queryClient.invalidateQueries({ queryKey: qk.me });
+      }
       toast.error(errorMessage(caught, t));
     } finally {
       setBusy(false);
@@ -240,9 +265,16 @@ export function ArtifactPersonalStorageDialog({
         confirmLabel={t('web.personalStorage.clearConfirm')}
         errorMessage={(caught) => errorMessage(caught, t)}
         onConfirm={async () => {
-          await clearArtifactPersonalStorage(artifact.id);
-          refreshPersonalStorage(queryClient, artifact.id);
-          toast.success(t('web.personalStorage.clearedToast'));
+          try {
+            await clearArtifactPersonalStorage(userId, artifact.id);
+            refreshPersonalStorage(queryClient, artifact.id);
+            toast.success(t('web.personalStorage.clearedToast'));
+          } catch (caught) {
+            if (isAccountMismatchError(caught)) {
+              void queryClient.invalidateQueries({ queryKey: qk.me });
+            }
+            throw caught;
+          }
         }}
       />
     </>
