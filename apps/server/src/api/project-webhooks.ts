@@ -35,7 +35,7 @@ const PERSONAL_ONLY = 'Personal mode only; in team mode it answers 404 like an u
 const NEVER_SHOWN =
   'The URL, headers and body are stored encrypted and never returned: only the method and the host are.';
 const refused = error(
-  "The admin does not let owners add webhooks (`PINWALL_PROJECT_WEBHOOK_HOSTS` is unset), or invalid fields: `details.field` is `url`, `headers` or `body` for the part of the request at fault, `url` also for a host the admin's list does not cover",
+  "The admin does not let owners add webhooks (`PINWALL_PROJECT_WEBHOOK_HOSTS` is unset), or invalid fields: `details.field` is `url`, `headers` or `body` for the part of the request at fault, `url` also for a host the admin's list does not cover, and `details.issues` lists fields of the wrong type",
 );
 const common = {
   401: error('Not signed in'),
@@ -53,7 +53,7 @@ const listRoute = createRoute({
   path: '/projects/{id}/webhooks',
   tags: ['webhooks'],
   summary: 'List the webhooks the owner added to a project',
-  description: `For the project's owner, oldest first. \`available\` is false when the admin no longer allows the host. The webhooks an artifact of the project may use, the admin's included, are at \`GET /webhooks\`. ${NEVER_SHOWN} ${PERSONAL_ONLY}`,
+  description: `For the project's owner, oldest first. \`available\` is false when the admin no longer allows the host, or the stored request cannot be read, as with another secret key. The webhooks an artifact of the project may use, the admin's included, are at \`GET /webhooks\`. ${NEVER_SHOWN} ${PERSONAL_ONLY}`,
   middleware: [personalOnly, requireAuth] as MiddlewareHandler<AppEnv>[],
   security,
   request: { params: IdParam },

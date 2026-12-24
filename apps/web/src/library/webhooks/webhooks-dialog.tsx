@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../api/client.ts';
 import type { Project, ProjectWebhook } from '../../api/dto.ts';
-import { useProjectWebhooks, useRemoveProjectWebhook } from '../../api/project-webhooks.ts';
+import {
+  useProjectWebhooks,
+  useRemoveProjectWebhook,
+  useSaveProjectWebhook,
+} from '../../api/project-webhooks.ts';
 import { useRowDialog } from '../../pages/settings/use-row-dialog.ts';
 import {
   Button,
@@ -24,6 +28,7 @@ import { WebhookForm } from './webhook-form.tsx';
 export function WebhooksDialog({ project, onClose }: { project: Project; onClose(): void }) {
   const { t } = useTranslation();
   const webhooks = useProjectWebhooks(project.id);
+  const save = useSaveProjectWebhook(project.id);
   const remove = useRemoveProjectWebhook(project.id);
   const removing = useRowDialog<ProjectWebhook>();
   /** The webhook being changed, `'new'` for one being added, or null for the list. */
@@ -49,15 +54,16 @@ export function WebhooksDialog({ project, onClose }: { project: Project; onClose
       <Dialog
         open
         onOpenChange={(open) => {
-          if (!open) onClose();
+          // A refused save must find the form still there, with what was typed.
+          if (!open && !save.isPending) onClose();
         }}
         title={title}
         description={editing === null ? t('web.projectWebhooks.description') : undefined}
       >
         {editing !== null ? (
           <WebhookForm
-            projectId={project.id}
             webhook={editing === 'new' ? null : editing}
+            save={save}
             onDone={() => setEditing(null)}
           />
         ) : items ? (

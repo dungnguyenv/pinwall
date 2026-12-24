@@ -72,7 +72,8 @@ export function PageHeader({
           {description ? <div className="mt-1 text-base text-fg-muted">{description}</div> : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          // No wider than the page, or on a phone the last buttons would leave the screen, not wrap.
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
         ) : null}
       </div>
       {children}

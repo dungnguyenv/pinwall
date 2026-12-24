@@ -5,12 +5,23 @@ import { WebhookName } from './webhooks.ts';
 /** How many webhooks a project's owner may add to one project. */
 export const PROJECT_WEBHOOKS_MAX = 10;
 
+/** The longest URL of one. The server checks it, to answer with the field at fault. */
+export const PROJECT_WEBHOOK_URL_MAX = 2_048;
+
 export const WEBHOOK_METHODS = ['POST', 'PUT', 'PATCH', 'GET'] as const;
 export const WebhookMethod = z.enum(WEBHOOK_METHODS);
 export type WebhookMethod = z.infer<typeof WebhookMethod>;
 
 /** What people see where they pick or manage the webhook. */
-export const ProjectWebhookTitle = wellFormed(z.string().trim().min(1).max(64));
+export const ProjectWebhookTitle = wellFormed(
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    // Postgres cannot store one.
+    .refine((text) => !text.includes('\u0000'), { message: 'Must not contain NUL characters' }),
+);
 
 /**
  * The request a webhook sends, with the fields and placeholders of an entry of `PINWALL_WEBHOOKS`.
@@ -19,7 +30,8 @@ export const ProjectWebhookTitle = wellFormed(z.string().trim().min(1).max(64));
 export const ProjectWebhookRequest = z.strictObject({
   /** `POST` when left out. */
   method: WebhookMethod.optional(),
-  url: z.string().trim().min(1).max(2_048),
+  /** At most `PROJECT_WEBHOOK_URL_MAX` characters. */
+  url: z.string().trim(),
   headers: z.record(z.string(), z.string()).optional(),
   /** Any JSON value; not with `GET`. */
   body: z.unknown().optional(),

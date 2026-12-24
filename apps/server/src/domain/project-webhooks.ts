@@ -1,4 +1,5 @@
 import {
+  PROJECT_WEBHOOK_URL_MAX,
   PROJECT_WEBHOOKS_MAX,
   type ProjectWebhook,
   type ProjectWebhookRequest,
@@ -115,6 +116,9 @@ function checkRequest(
   const refuse = (field: string, problem: string) =>
     badRequest(t('projectWebhook.invalid', { problem }), { field });
   const { method = 'POST', url, headers = {}, body } = request;
+  if (url.length > PROJECT_WEBHOOK_URL_MAX) {
+    throw refuse('url', `url is longer than ${PROJECT_WEBHOOK_URL_MAX} characters`);
+  }
   const [problem] = requestProblems({ method, url, headers, body }, { allowHttp: false });
   if (problem !== undefined) throw refuse(/^[a-z]+/.exec(problem)?.[0] ?? 'url', problem);
 
@@ -131,7 +135,9 @@ function checkRequest(
   }
   const plain = JSON.stringify({ url, headers, body } satisfies SealedRequest);
   if (Buffer.byteLength(plain) > MAX_REQUEST_BYTES) {
-    throw refuse('body', 'body, with the URL and headers, is longer than 16 KiB');
+    throw body === undefined
+      ? refuse('headers', 'headers, with the URL, are longer than 16 KiB')
+      : refuse('body', 'body, with the URL and headers, is longer than 16 KiB');
   }
   return { method, host, plain };
 }

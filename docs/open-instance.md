@@ -400,6 +400,9 @@ their ids listed and nothing moved, so run the command again with ids.
   moved projects end.
 - Share links are handed over to the target and keep opening, as long as the target may use them:
   with `approved`, that means only while the target is approved.
+- The [webhooks the previous owner added](webhooks.md#webhooks-project-owners-add) to the projects are
+  deleted, as they send to that person's services with their tokens. The command says how many, and
+  buttons that used them turn unavailable.
 - Quotas are not checked. The usage moves with the projects, so the target may end up over their
   limit until they delete something.
 - A transfer that races the target's first default project fails and moves nothing. Run it again.

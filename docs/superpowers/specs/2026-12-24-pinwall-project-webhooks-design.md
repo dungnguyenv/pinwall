@@ -142,6 +142,10 @@ A webhook from a project is sent only to a public address:
 
 The admin's webhooks are sent as before and may reach internal addresses.
 
+`{{user.email}}` is filled in only when the project's owner sees that email in Pinwall: for the
+owner and the members they added. For someone who sees the project because everyone may, it is empty,
+or a button would tell the owner what the members list does not.
+
 What this does not stop: a service on a public address that trusts requests from Pinwall's own
 address. An admin with such services lists hosts instead of using `*`. The docs say so.
 

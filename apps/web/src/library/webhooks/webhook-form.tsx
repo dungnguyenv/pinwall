@@ -7,7 +7,7 @@ import {
   type UpdateProjectWebhookRequest,
 } from '../../api/dto.ts';
 import {
-  useSaveProjectWebhook,
+  type useSaveProjectWebhook,
   type WebhookField,
   webhookErrorField,
 } from '../../api/project-webhooks.ts';
@@ -25,16 +25,16 @@ type Errors = Partial<Record<WebhookField | 'title' | 'form', string>>;
  * part of it means filling in all of it: that is behind a switch, and off to begin with.
  */
 export function WebhookForm({
-  projectId,
   webhook,
+  save,
   onDone,
 }: {
-  projectId: string;
   webhook: ProjectWebhook | null;
+  /** Belongs to the dialog, which stays open while it runs. */
+  save: ReturnType<typeof useSaveProjectWebhook>;
   onDone(): void;
 }) {
   const { t } = useTranslation();
-  const save = useSaveProjectWebhook(projectId);
   const [title, setTitle] = useState(webhook?.title ?? '');
   const [replacing, setReplacing] = useState(webhook === null);
   const [draft, setDraft] = useState(newDraft);

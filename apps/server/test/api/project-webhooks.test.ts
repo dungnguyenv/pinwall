@@ -45,7 +45,7 @@ describe.each(dialects)('project webhooks on %s', (dialect) => {
     ctx = await createTestContext({ dialect, env, log: (line) => logs.push(line) });
   }
   beforeEach(async () => {
-    vi.mocked(sendPublicWebhook).mockClear();
+    vi.mocked(sendPublicWebhook).mockReset();
     await start();
   });
   afterEach(() => ctx.close());
@@ -222,6 +222,12 @@ describe.each(dialects)('project webhooks on %s', (dialect) => {
       ['a lookalike host', { url: 'https://evil-hooks.example.test/s3cr3t' }, 'url'],
       ['a password in the URL', { url: 'https://u:s3cr3t@agent.example.test/' }, 'url'],
       ['not a URL', { url: 's3cr3t' }, 'url'],
+      ['a URL over 2,048 characters', { url: `${REQUEST.url}&a=${'b'.repeat(2_048)}` }, 'url'],
+      [
+        'a GET over 16 KiB',
+        { method: 'GET', url: REQUEST.url, headers: { A: 's3cr3t'.repeat(3_000) } },
+        'headers',
+      ],
       ['a placeholder in the path', { url: 'https://agent.example.test/{{user.id}}' }, 'url'],
       [
         'an unknown placeholder',
@@ -277,6 +283,7 @@ describe.each(dialects)('project webhooks on %s', (dialect) => {
       for (const body of [
         { title: 'A' },
         { title: ' ', request: REQUEST },
+        { title: 'a\u0000b', request: REQUEST },
         { title: 'x'.repeat(65), request: REQUEST },
         { title: 'A', request: { ...REQUEST, owners: ['a@example.test'] } },
         { title: 'A', request: REQUEST, name: 'mine' },
@@ -397,6 +404,34 @@ describe.each(dialects)('project webhooks on %s', (dialect) => {
         ],
       ]);
       expect(logs.join('\n')).not.toMatch(SECRET);
+    });
+
+    test('it carries the email of the owner and members, not of others who may see the project', async () => {
+      await ctx.close();
+      await start({ ...ON, PINWALL_EVERYONE_PROJECTS: 'true' });
+      vi.mocked(sendPublicWebhook).mockResolvedValue({ outcome: 'sent', status: 200 });
+      const { owner, viewer, path, project, artifact, artifactPath } = await setUp();
+      const passerBy = await createSignedInUser(ctx, { kind: 'oidc' });
+      await ctx.deps.db.db
+        .updateTable('projects')
+        .set({ visible_to_everyone: 1 })
+        .where('id', '=', project.id)
+        .execute();
+      for (const [i, { user }] of [owner, viewer, passerBy].entries()) {
+        await ctx.deps.db.db
+          .updateTable('users')
+          .set({ email: `p${i}@example.test` })
+          .where('id', '=', user.id)
+          .execute();
+      }
+      const body = { by: '{{user.email}}' };
+      const hook = await add(owner.api, path, { url: REQUEST.url, body });
+      await attach(owner.api, artifactPath, hook.name);
+      for (const api of [owner.api, viewer.api, restClient(ctx, passerBy.cookie)]) {
+        expect((await run(api, artifact)).status).toBe(200);
+      }
+      const sent = vi.mocked(sendPublicWebhook).mock.calls.map(([r]) => JSON.parse(r.body ?? ''));
+      expect(sent).toEqual([{ by: 'p0@example.test' }, { by: 'p1@example.test' }, { by: '' }]);
     });
 
     test('a host that is internal is refused as unreachable, and only the log says why', async () => {

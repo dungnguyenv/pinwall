@@ -180,6 +180,18 @@ export async function roleIn(db: Db, scope: Scope, projectId: string): Promise<P
 }
 
 /**
+ * Whether the project's owner sees the viewer's email: they are the owner, or a member the owner
+ * let in. Not someone who sees the project only because everyone may.
+ */
+export async function ownerKnowsEmail(
+  db: Db,
+  scope: ViewerScope,
+  projectId: string,
+): Promise<boolean> {
+  return (await rolesIn(db, { ...scope, everyone: 'off' }, [projectId])).has(projectId);
+}
+
+/**
  * The viewer's role in each of `projectIds` they can see; the others are left out. Team mode and
  * the system: 'owner' for each, without a query.
  */

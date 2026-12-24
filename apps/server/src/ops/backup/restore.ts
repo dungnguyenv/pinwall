@@ -135,8 +135,8 @@ export async function assertEmptyTarget(deps: AppDeps): Promise<void> {
  * before `0003_spaces` gets its project owners as that migration gives them.
  *
  * Nothing is written to the database before the whole archive has been verified. When the secret
- * key differs from the backup's, IdP refresh tokens (the only values sealed with it) are dropped
- * and a warning says who must sign in again. If anything fails, the blobs it created are deleted,
+ * key differs from the backup's, what is sealed with it is dropped: IdP refresh tokens, with a
+ * warning that says who must sign in again, and the webhooks project owners added, with how many. If anything fails, the blobs it created are deleted,
  * so the same target can take the archive again, except any the target itself stored meanwhile
  * (see `removeBlobs`); the error is a `RestoreError`.
  */

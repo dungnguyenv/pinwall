@@ -6,6 +6,7 @@ const IPV4_BLOCKED: readonly [string, number][] = [
   ['10.0.0.0', 8], // private
   ['100.64.0.0', 10], // shared, carrier-grade NAT; also cluster and VPN addresses
   ['127.0.0.0', 8], // loopback
+  ['168.63.129.16', 32], // Azure's own services, inside every virtual machine there
   ['169.254.0.0', 16], // link-local, cloud metadata
   ['172.16.0.0', 12], // private
   ['192.0.0.0', 24], // protocol assignments

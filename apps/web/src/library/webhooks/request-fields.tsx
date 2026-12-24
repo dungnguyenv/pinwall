@@ -1,3 +1,4 @@
+import { PROJECT_WEBHOOK_URL_MAX } from '@pinwall/shared';
 import { CircleAlert, Plus, X } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,7 +42,7 @@ export function RequestFields({
               autoComplete="off"
               spellCheck={false}
               placeholder="https://"
-              maxLength={2_048}
+              maxLength={PROJECT_WEBHOOK_URL_MAX}
               value={draft.url}
               onChange={(event) => onChange({ url: event.target.value })}
             />
@@ -89,7 +90,6 @@ function HeaderRows({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const nextKey = useRef(headers.length);
   const addButton = useRef<HTMLButtonElement>(null);
   const edit = (key: number, change: Partial<HeaderDraft>) =>
     onChange(headers.map((row) => (row.key === key ? { ...row, ...change } : row)));
@@ -141,7 +141,11 @@ function HeaderRows({
         size="sm"
         leadingIcon={<Plus />}
         disabled={headers.length >= MAX_HEADERS}
-        onClick={() => onChange([...headers, { key: nextKey.current++, name: '', value: '' }])}
+        onClick={() => {
+          // From the rows, not counted here: they outlive this component.
+          const key = Math.max(-1, ...headers.map((row) => row.key)) + 1;
+          onChange([...headers, { key, name: '', value: '' }]);
+        }}
       >
         {t('web.projectWebhooks.headerAdd')}
       </Button>

@@ -270,6 +270,54 @@ test('editing sends only the title, or the whole request once it is replaced', a
   ]);
 });
 
+test('a header added after switching the replacement off and on is a row of its own', async () => {
+  serve([fxWebhook()]);
+  const { user } = renderRoute('/projects/prj_1', { config: ON });
+  const dialog = await openWebhooks(user);
+  await user.click(
+    await within(dialog).findByRole('button', { name: w('edit', { title: 'My agent' }) }),
+  );
+  const form = await screen.findByRole('dialog', { name: w('editTitle', { title: 'My agent' }) });
+  const replace = within(form).getByRole('switch', { name: w('replace') });
+  const addHeader = () => user.click(within(form).getByRole('button', { name: w('headerAdd') }));
+  await user.click(replace);
+  await addHeader();
+  await addHeader();
+  await user.type(box(form, w('headerName', { number: 2 })), 'X-Kept');
+  await user.click(within(form).getByRole('button', { name: w('headerRemove', { number: 1 }) }));
+  await user.click(replace);
+  await user.click(replace);
+  await addHeader();
+  await user.type(box(form, w('headerName', { number: 2 })), 'X-New');
+  expect(box(form, w('headerName', { number: 1 }))).toHaveValue('X-Kept');
+});
+
+test('the dialog stays open while a save runs, so that a refusal is seen', async () => {
+  serve();
+  let answer = (_: Response) => {};
+  server.use(
+    http.post(
+      `${API}/projects/prj_1/webhooks`,
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    ),
+  );
+  const { user } = renderRoute('/projects/prj_1', { config: ON });
+  const dialog = await openForm(user);
+  await user.type(box(dialog, w('name')), 'My agent');
+  await user.type(box(dialog, w('url')), URL_1);
+  await save(user, dialog);
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: t('web.common.cancel') })).toBeDisabled(),
+  );
+  await user.keyboard('{Escape}');
+  answer(apiError(400, 'bad_request', 'Not this header.', { field: 'headers' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not this header.');
+  expect(box(dialog, w('url'))).toHaveValue(URL_1);
+});
+
 test('removing asks first', async () => {
   const calls = serve([fxWebhook()]);
   const { user } = renderRoute('/projects/prj_1', { config: ON });

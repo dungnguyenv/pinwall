@@ -22,7 +22,8 @@ defined. When someone presses the button and confirms, the Pinwall server sends 
 browser. The URL, headers and body, which may hold a token, stay on the server and are never sent to
 the browser. The editor sees only each webhook's title.
 
-Your webhooks live in the `PINWALL_WEBHOOKS` setting. With none set, the action dialog offers only links,
+Your webhooks live in the `PINWALL_WEBHOOKS` setting. With none set, and none
+[added by the project's owner](#webhooks-project-owners-add), the action dialog offers only links,
 as before. The artifact stores the webhook's `name`, so do not rename a webhook that artifacts use.
 
 ## Define webhooks
@@ -100,6 +101,10 @@ There is no placeholder for the comments. The receiver reads them itself, as des
 
 ## Who can use a webhook
 
+This section is about the webhooks in `PINWALL_WEBHOOKS`. Those a project's owner adds belong to that
+project only, whatever the owner's email: see
+[Webhooks project owners add](#webhooks-project-owners-add).
+
 In **team** mode (`PINWALL_VISIBILITY=team`, the default) every member already sees every project,
 so every webhook is open to every member, and `owners` is refused.
 
@@ -146,6 +151,9 @@ differences:
 - **Write-only.** The URL, headers and body are stored encrypted with a key made from
   `PINWALL_SECRET_KEY`. Nobody sees them again, the owner included: the list shows the title, method
   and host, and changing a URL means entering its headers again too.
+- **`{{user.email}}` is empty** when the person who pressed the button is neither the owner nor a
+  member the owner added, but sees the project because everyone may. The owner does not see their
+  email in Pinwall either.
 - **At most 10** for each project, and 16 KiB for each request.
 
 Editors find them in the picker after yours. Everything else, who may press the button, the

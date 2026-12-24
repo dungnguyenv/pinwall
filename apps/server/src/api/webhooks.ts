@@ -13,7 +13,7 @@ import { authOf, requireAuth } from '../auth/guards.ts';
 import { getArtifact } from '../domain/artifacts.ts';
 import { parseExternalAction } from '../domain/external-action.ts';
 import { DEFAULT_PROJECT_ID, ensureDefaultProject, getProject } from '../domain/projects.ts';
-import { scopeOf, seesAll } from '../domain/spaces.ts';
+import { ownerKnowsEmail, scopeOf, seesAll } from '../domain/spaces.ts';
 import { findVersionOf, getPublishers, publisherOf } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
 import { badGateway, conflict, gatewayTimeout, notFound, rateLimited } from '../lib/errors.ts';
@@ -148,6 +148,10 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
     if (!allowed) throw rateLimited(Math.ceil(retryAfterMs / 1000));
     const publisher = publisherOf(await getPublishers(db, [version]), version);
 
+    // The project's owner reads what their own webhook receives, so it carries an email only when
+    // they see it in Pinwall too. The admin, whose webhooks the others are, sees everyone's.
+    const showEmail =
+      !webhook.publicOnly || (await ownerKnowsEmail(db, scopeOf(c), artifact.project_id));
     const send = webhook.publicOnly ? sendPublicWebhook : sendWebhook;
     const result = await send(
       renderRequest(webhook, {
@@ -160,7 +164,7 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
         'version.publisher.id': publisher?.id ?? '',
         'version.publisher.name': publisher?.name ?? '',
         'user.id': user.id,
-        'user.email': user.email ?? '',
+        'user.email': showEmail ? (user.email ?? '') : '',
         'user.name': user.name ?? '',
       }),
       idempotency_key,
