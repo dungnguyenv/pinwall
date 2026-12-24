@@ -204,6 +204,7 @@ describe.each(dialects)('transferring a space on %s', (dialect) => {
         artifacts: 3,
         shareLinks: 2,
         membershipsDropped: 1,
+        webhooksDropped: 0,
         renamedDefault: null,
         grantsEnded: 0,
       });

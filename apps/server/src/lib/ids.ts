@@ -38,6 +38,14 @@ export function newId(prefix: IdPrefix): string {
   return `${prefix}_${base32(randomBytes(13), 20)}`;
 }
 
+/**
+ * The name of a webhook a project's owner adds: `wh-` and 100 random bits. It fits
+ * `WEBHOOK_NAME_PATTERN`, as the names an admin gives do, and cannot be mistaken for one of them.
+ */
+export function newWebhookName(): string {
+  return `wh-${base32(randomBytes(13), 20)}`;
+}
+
 /** 160 random bits as 32 base32 characters: a valid DNS label for per-artifact content hosts. */
 export function newContentToken(): string {
   return base32(randomBytes(20), 32);

@@ -92,6 +92,7 @@ describe.each(dialects)('migration 0003_spaces on %s', (dialect) => {
       '0006_saved_shares',
       '0007_artifact_action',
       '0008_artifact_links',
+      '0009_project_webhooks',
     ]);
 
     expect(await owners(h)).toEqual({

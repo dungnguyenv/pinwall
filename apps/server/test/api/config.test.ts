@@ -44,6 +44,16 @@ describe.each(dialects)('public config on %s', (dialect) => {
     expect(PublicConfig.parse(body)).toEqual(body);
   });
 
+  test('public config says when owners may add webhooks, never for which hosts', async () => {
+    ctx = await createTestContext({
+      dialect,
+      env: { PINWALL_VISIBILITY: 'personal', PINWALL_PROJECT_WEBHOOK_HOSTS: 'agent.example.com' },
+    });
+    const text = await (await ctx.request('/api/v1/config/public')).text();
+    expect(PublicConfig.parse(JSON.parse(text)).project_webhooks).toBe(true);
+    expect(text).not.toContain('agent.example.com');
+  });
+
   test('public config reflects OIDC, isolation and an existing owner', async () => {
     ctx = await createTestContext({
       dialect,

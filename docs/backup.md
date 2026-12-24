@@ -36,16 +36,19 @@ is no longer empty.
 What to know about the archive:
 
 - It holds the whole database: accounts, password hashes, passkeys, sessions, API and OAuth tokens
-  (as hashes), projects with their owners and members, the instance settings, artifacts, versions,
-  comments, share links, and every stored file. It is as sensitive as the database, so store and
+  (as hashes), projects with their owners and members, the webhooks owners added, the instance settings,
+  artifacts, versions, comments, share links, and every stored file. It is as sensitive as the database, so store and
   move it that way.
+- The [webhooks project owners added](webhooks.md#webhooks-project-owners-add) are encrypted with
+  `PINWALL_SECRET_KEY`, which is not in the archive. Restoring with another key leaves them out and
+  says how many: their owners add them again.
 - Deleting an artifact, a version or a comment removes it from the running installation and from its
   storage. It stays in every backup made before, and a restore of such a backup brings it back. When
   something secret was published, delete the older backups too.
 - It does not hold the secret key. Pinwall derives its encryption and signing keys from
   `PINWALL_SECRET_KEY`, or from the `secret.key` file that it generates in the data folder, and
-  uses them for the identity provider's refresh tokens and for the unlock of password-protected
-  share links. Back the key up separately, next to the archive but not inside it. Restore with a
+  uses them for the identity provider's refresh tokens, the webhooks project owners added and the
+  unlock of password-protected share links. Back the key up separately, next to the archive but not inside it. Restore with a
   different key and the single sign-on users have to sign in again, which the restore warns about.
 
 ## Restoring a 1.0 backup into 1.1
@@ -103,4 +106,5 @@ S3-compatible store works in its place.
    you need to go back.
 
 Without the old key, the restore still works, and everyone who signs in through single sign-on has
-to sign in again. The owner account and its passkeys are not affected.
+to sign in again. Webhooks project owners added are left out. The owner account and its passkeys are
+not affected.

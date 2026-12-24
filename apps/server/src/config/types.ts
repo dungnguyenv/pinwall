@@ -98,6 +98,11 @@ export interface Config {
   webhooks: WebhookConfig[];
   /** `PINWALL_WEBHOOKS_ALLOW_HTTP`: an `http:` webhook URL was explicitly allowed. */
   webhooksAllowHttp: boolean;
+  /**
+   * `PINWALL_PROJECT_WEBHOOK_HOSTS`, `personal` mode only: the hosts for which a project's owner
+   * may add webhooks, as `hostAllowed` (webhooks/hosts.ts) reads them; `[]` when owners may not.
+   */
+  projectWebhookHosts: string[];
   limits: {
     maxUploadBytes: number;
     maxInlineBytes: number;

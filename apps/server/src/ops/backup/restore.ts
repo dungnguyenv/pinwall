@@ -81,6 +81,7 @@ const NOUNS: Record<BackupTable, readonly [string, string]> = {
   oauth_tokens: ['OAuth token', 'OAuth tokens'],
   projects: ['project', 'projects'],
   project_members: ['project member', 'project members'],
+  project_webhooks: ['project webhook', 'project webhooks'],
   folders: ['folder', 'folders'],
   artifacts: ['artifact', 'artifacts'],
   artifact_tags: ['tag', 'tags'],
@@ -134,8 +135,8 @@ export async function assertEmptyTarget(deps: AppDeps): Promise<void> {
  * before `0003_spaces` gets its project owners as that migration gives them.
  *
  * Nothing is written to the database before the whole archive has been verified. When the secret
- * key differs from the backup's, IdP refresh tokens (the only values sealed with it) are dropped
- * and a warning says who must sign in again. If anything fails, the blobs it created are deleted,
+ * key differs from the backup's, what is sealed with it is dropped: IdP refresh tokens, with a
+ * warning that says who must sign in again, and the webhooks project owners added, with how many. If anything fails, the blobs it created are deleted,
  * so the same target can take the archive again, except any the target itself stored meanwhile
  * (see `removeBlobs`); the error is a `RestoreError`.
  */
@@ -166,7 +167,7 @@ export async function restoreBackup(
     lease.assertHeld();
     await hooks.beforeInsert?.();
     const keyChanged = manifest.key_fingerprint !== keyFingerprint(secretKey);
-    const cleared = await insertEverything(
+    const lost = await insertEverything(
       deps,
       {
         lease,
@@ -179,7 +180,10 @@ export async function restoreBackup(
       },
       hooks,
     );
-    const warnings = cleared > 0 ? [t('restore.keyChanged', { count: cleared })] : [];
+    const warnings = [
+      ...(lost.logins > 0 ? [t('restore.keyChanged', { count: lost.logins })] : []),
+      ...(lost.webhooks > 0 ? [t('restore.webhooksDropped', { count: lost.webhooks })] : []),
+    ];
     return { manifest, warnings };
   } catch (error) {
     archive?.close();
@@ -642,7 +646,7 @@ interface InsertSource {
   written: ReadonlySet<string>;
   /** Tables the archive is too old to have: none of their rows go in. */
   absent: ReadonlySet<BackupTable>;
-  /** The target's secret key is not the backup's: IdP refresh tokens are dropped. */
+  /** The target's secret key is not the backup's: IdP refresh tokens and project webhooks are dropped. */
   keyChanged: boolean;
   /** The archive predates `OWNERS_MIGRATION`: its owner backfill runs once the rows are in. */
   backfillOwners: boolean;
@@ -652,13 +656,14 @@ interface InsertSource {
  * In one transaction: makes sure the target is still empty, inserts every spooled row, gives the
  * projects their owners when `source.backfillOwners` says so, and rebuilds the search index. An
  * archive made since `OWNERS_MIGRATION` keeps its owners exactly as they were, an unowned default
- * project included. Returns how many users lost their IdP refresh token.
+ * project included. Returns what a changed secret key lost: how many users their IdP refresh token,
+ * and how many project webhooks were left out.
  */
 async function insertEverything(
   deps: AppDeps,
   source: InsertSource,
   hooks: RestoreHooks,
-): Promise<number> {
+): Promise<{ logins: number; webhooks: number }> {
   const { db, dialect } = deps.db;
   return source.lease.writeTransaction(db, async (trx) => {
     await takeTarget(trx, dialect);
@@ -670,14 +675,19 @@ async function insertEverything(
     if (found.length > 0) throw new RestoreError(t('restore.changed'));
     await hooks.duringInsert?.(trx);
 
-    let cleared = 0;
+    const lost = { logins: 0, webhooks: 0 };
     const sealed = (row: Row): Row => {
       const token = row.idp_refresh_token;
       if (!source.keyChanged || token === null || token === undefined) return row;
       // Sealed with a key this installation does not have: unreadable, so dropped. Clearing the
       // check time too makes the person sign in again, rather than wait out the last check.
-      cleared += 1;
+      lost.logins += 1;
       return { ...row, idp_refresh_token: null, idp_checked_at: null };
+    };
+    // A webhook is nothing without its sealed request, so the whole row stays out.
+    const readable = (_row: Row): boolean => {
+      if (source.keyChanged) lost.webhooks += 1;
+      return !source.keyChanged;
     };
     for (const table of BACKUP_TABLES) {
       if (source.absent.has(table)) continue;
@@ -685,6 +695,8 @@ async function insertEverything(
       const rows = () => spooledRows(source.spool, table, columns);
       if (table === 'users') {
         await insertRows(trx, table, columns.size, mapRows(rows(), sealed));
+      } else if (table === 'project_webhooks') {
+        await insertRows(trx, table, columns.size, filterRows(rows(), readable));
       } else if (table === 'comments') {
         // Replies point at their thread's root, which must be there first.
         const isRoot = (row: Row) => row.parent_id === null || row.parent_id === undefined;
@@ -704,7 +716,7 @@ async function insertEverything(
     await rebuildSearch(deps, trx);
     // Committing after the lease passed on could race whoever holds it now.
     source.lease.assertHeld();
-    return cleared;
+    return lost;
   });
 }
 

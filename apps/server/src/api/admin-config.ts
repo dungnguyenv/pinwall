@@ -167,6 +167,7 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
   // The URL, headers and body may hold tokens, so the value is never read back, only whether it is set.
   secret('actions', 'PINWALL_WEBHOOKS', (c) => c.webhooks.length > 0),
   setting('actions', 'PINWALL_WEBHOOKS_ALLOW_HTTP', (c) => String(c.webhooksAllowHttp)),
+  setting('actions', 'PINWALL_PROJECT_WEBHOOK_HOSTS', (c) => list(c.projectWebhookHosts)),
 
   setting('limits', 'PINWALL_MAX_UPLOAD_BYTES', (c) => String(c.limits.maxUploadBytes)),
   setting('limits', 'PINWALL_MAX_INLINE_BYTES', (c) => String(c.limits.maxInlineBytes)),

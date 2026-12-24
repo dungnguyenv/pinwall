@@ -64,11 +64,15 @@ function issueText(issue: z.core.$ZodIssue): string {
   return `${issue.path.map(String).join('.')} ${issue.message}`;
 }
 
-/** The checks that need the whole entry: the URL, the headers, the body and who may use it. */
-function checkEntry(
-  e: z.infer<typeof Entry>,
-  o: { visibility: Visibility; allowHttp: boolean },
-): { problems: string[]; webhook?: WebhookConfig } {
+/**
+ * What is wrong with the request a webhook would send, as messages that each start with the field
+ * (`url`, `headers`, `body`) and never repeat a URL, a header value or the body. Empty when it is
+ * fine. With `httpHint`, a refused http: URL says how to allow it.
+ */
+export function requestProblems(
+  e: Pick<WebhookConfig, 'method' | 'url' | 'headers' | 'body'>,
+  o: { allowHttp: boolean; httpHint?: string },
+): string[] {
   const problems: string[] = [];
 
   // A placeholder stands in for plain text, so the URL is checked with one filled in.
@@ -83,8 +87,8 @@ function checkEntry(
       problems.push('url must be an absolute https:// URL');
     } else if (parsed.protocol === 'http:' && !o.allowHttp) {
       problems.push(
-        'url must use https: an http: URL sends the request, and any token in it, unencrypted. ' +
-          'To allow it anyway, set PINWALL_WEBHOOKS_ALLOW_HTTP=true',
+        'url must use https: an http: URL sends the request, and any token in it, unencrypted' +
+          (o.httpHint ?? ''),
       );
     }
     if (parsed.username || parsed.password) {
@@ -92,7 +96,7 @@ function checkEntry(
     }
   }
 
-  const headers = e.headers ?? {};
+  const { headers } = e;
   for (const [name, value] of Object.entries(headers)) {
     if (REFUSED_HEADERS.includes(name.toLowerCase())) {
       problems.push(`headers.${name} is set by Pinwall and cannot be configured`);
@@ -107,11 +111,26 @@ function checkEntry(
     }
   }
 
-  const method = e.method ?? 'POST';
-  if (method === 'GET' && e.body !== undefined) {
+  if (e.method === 'GET' && e.body !== undefined) {
     problems.push('body is not allowed with the GET method');
   }
-  problems.push(...templateProblems({ url: e.url, headers, body: e.body }));
+  problems.push(...templateProblems(e));
+  return problems;
+}
+
+/** The checks that need the whole entry: its request and who may use it. */
+function checkEntry(
+  e: z.infer<typeof Entry>,
+  o: { visibility: Visibility; allowHttp: boolean },
+): { problems: string[]; webhook?: WebhookConfig } {
+  const { method = 'POST', headers = {} } = e;
+  const problems = requestProblems(
+    { method, url: e.url, headers, body: e.body },
+    {
+      allowHttp: o.allowHttp,
+      httpHint: '. To allow it anyway, set PINWALL_WEBHOOKS_ALLOW_HTTP=true',
+    },
+  );
 
   let owners: string[] = [];
   if (o.visibility === 'personal') {

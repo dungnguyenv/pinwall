@@ -7,6 +7,7 @@ import {
   Pencil,
   Plug,
   Users,
+  Webhook,
 } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import { Link, useParams } from 'react-router';
 import { errorMessage } from '../api/client.ts';
 import { Label, type Project } from '../api/dto.ts';
 import { useArtifacts, useFolders, useProject, useTags, useUpdateProject } from '../api/library.ts';
+import { usePublicConfig } from '../api/session.ts';
 import { useProjectRights, useVisibility } from '../api/spaces.ts';
 import { PageHeader } from '../app/shell/page-header.tsx';
 import { formatRelativeTime } from '../lib/format.ts';
@@ -28,6 +30,7 @@ import { DropOverlay } from '../library/upload/drop-overlay.tsx';
 import { UploadButton, UploadDialog } from '../library/upload/upload-dialog.tsx';
 import { useUpload } from '../library/upload/use-upload.tsx';
 import { useLibraryView, ViewToggle } from '../library/view-toggle.tsx';
+import { WebhooksDialog } from '../library/webhooks/webhooks-dialog.tsx';
 import {
   Button,
   Dialog,
@@ -136,7 +139,16 @@ function RenameDialog({
   );
 }
 
-function ProjectMenu({ project, onRename }: { project: Project; onRename(): void }) {
+function ProjectMenu({
+  project,
+  onRename,
+  onWebhooks,
+}: {
+  project: Project;
+  onRename(): void;
+  /** Null where the owner may not add webhooks. */
+  onWebhooks: (() => void) | null;
+}) {
   const { t } = useTranslation();
   const update = useUpdateProject(project.id);
   const setArchived = (archived: boolean) =>
@@ -155,6 +167,11 @@ function ProjectMenu({ project, onRename }: { project: Project; onRename(): void
         <MenuItem icon={<Pencil />} onSelect={onRename}>
           {t('web.project.rename')}
         </MenuItem>
+        {onWebhooks === null ? null : (
+          <MenuItem icon={<Webhook />} onSelect={onWebhooks}>
+            {t('web.projectWebhooks.menu')}
+          </MenuItem>
+        )}
         {project.is_default ? null : project.archived_at === null ? (
           <MenuItem icon={<Archive />} onSelect={() => setArchived(true)}>
             {t('web.project.archive')}
@@ -224,6 +241,8 @@ function ProjectView({ projectId }: { projectId: string }) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [webhooksOpen, setWebhooksOpen] = useState(false);
+  const ownWebhooks = usePublicConfig().data?.project_webhooks === true;
   // Members exist only in personal mode: in team mode there is no button and no request.
   const personal = useVisibility() === 'personal';
   // Rights are none until the role is known, and the page waits for the project, so a
@@ -329,7 +348,11 @@ function ProjectView({ projectId }: { projectId: string }) {
               ) : null}
               {rights.publish ? uploadButton(t('web.upload.action'), 'primary') : null}
               {rights.manageProject ? (
-                <ProjectMenu project={p} onRename={() => setRenaming(true)} />
+                <ProjectMenu
+                  project={p}
+                  onRename={() => setRenaming(true)}
+                  onWebhooks={ownWebhooks ? () => setWebhooksOpen(true) : null}
+                />
               ) : null}
             </>
           ) : undefined
@@ -395,6 +418,7 @@ function ProjectView({ projectId }: { projectId: string }) {
       {rights.manageProject ? (
         <RenameDialog project={p} open={renaming} onOpenChange={setRenaming} />
       ) : null}
+      {webhooksOpen ? <WebhooksDialog project={p} onClose={() => setWebhooksOpen(false)} /> : null}
       {rights.publish ? (
         <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} upload={upload} />
       ) : null}

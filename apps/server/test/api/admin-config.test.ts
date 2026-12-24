@@ -191,6 +191,7 @@ describe('describeConfig', () => {
       'spaces PINWALL_PRIVACY_URL',
       'actions PINWALL_WEBHOOKS',
       'actions PINWALL_WEBHOOKS_ALLOW_HTTP',
+      'actions PINWALL_PROJECT_WEBHOOK_HOSTS',
       'limits PINWALL_MAX_UPLOAD_BYTES',
       'limits PINWALL_MAX_INLINE_BYTES',
       'limits PINWALL_MAX_FILE_BYTES',

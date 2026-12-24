@@ -13,13 +13,14 @@ import { authOf, requireAuth } from '../auth/guards.ts';
 import { getArtifact } from '../domain/artifacts.ts';
 import { parseExternalAction } from '../domain/external-action.ts';
 import { DEFAULT_PROJECT_ID, ensureDefaultProject, getProject } from '../domain/projects.ts';
-import { scopeOf, seesAll } from '../domain/spaces.ts';
+import { ownerKnowsEmail, scopeOf, seesAll } from '../domain/spaces.ts';
 import { findVersionOf, getPublishers, publisherOf } from '../domain/versions.ts';
 import { publicUrl } from '../http/public-url.ts';
 import { badGateway, conflict, gatewayTimeout, notFound, rateLimited } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
 import { findWebhookInScope, webhooksInScope } from '../webhooks/scope.ts';
 import { sendWebhook } from '../webhooks/send.ts';
+import { sendPublicWebhook } from '../webhooks/send-public.ts';
 import { renderRequest } from '../webhooks/template.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam } from './pagination.ts';
@@ -39,13 +40,14 @@ const listWebhooksRoute = createRoute({
   tags: ['webhooks'],
   summary: 'List the webhooks an artifact of a project may use',
   description:
-    "The webhooks the server's admin configured that artifacts of the project may use as an external action, by `name` and `title` only: never a URL, method, header, body or owner. In team mode that is every webhook. In personal mode it is those whose owners include the project's owner, by verified email (case ignored); a project whose owner has no verified email has none. Everyone who sees the project may list them.",
+    "The webhooks that artifacts of the project may use as an external action, by `name` and `title` only: never a URL, method, header, body or owner. In team mode that is every webhook the server's admin configured. In personal mode it is those of the admin's whose owners include the project's owner, by verified email (case ignored), so none when the owner has no verified email; then those the project's owner added (`/projects/{id}/webhooks`) that can be used now. Everyone who sees the project may list them.",
   middleware: [requireAuth] as MiddlewareHandler<AppEnv>[],
   security,
   request: { query: WebhookListQuery },
   responses: {
     200: {
-      description: 'The webhooks, in the order of the configuration',
+      description:
+        "The admin's webhooks in the order of the configuration, then the project's own, oldest first",
       content: { 'application/json': { schema: WebhookList } },
     },
     400: error('`project_id` is missing'),
@@ -146,7 +148,12 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
     if (!allowed) throw rateLimited(Math.ceil(retryAfterMs / 1000));
     const publisher = publisherOf(await getPublishers(db, [version]), version);
 
-    const result = await sendWebhook(
+    // The project's owner reads what their own webhook receives, so it carries an email only when
+    // they see it in Pinwall too. The admin, whose webhooks the others are, sees everyone's.
+    const showEmail =
+      !webhook.publicOnly || (await ownerKnowsEmail(db, scopeOf(c), artifact.project_id));
+    const send = webhook.publicOnly ? sendPublicWebhook : sendWebhook;
+    const result = await send(
       renderRequest(webhook, {
         'artifact.id': artifact.id,
         'artifact.name': artifact.name,
@@ -157,7 +164,7 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
         'version.publisher.id': publisher?.id ?? '',
         'version.publisher.name': publisher?.name ?? '',
         'user.id': user.id,
-        'user.email': user.email ?? '',
+        'user.email': showEmail ? (user.email ?? '') : '',
         'user.name': user.name ?? '',
       }),
       idempotency_key,
@@ -171,6 +178,8 @@ export function registerWebhookRoutes(api: OpenAPIHono<AppEnv>): void {
         webhook: webhook.name,
         outcome: result.outcome,
         ...('status' in result ? { status: result.status } : {}),
+        // The person is told only that it could not be reached; the log says why.
+        ...('blocked' in result ? { blocked: true } : {}),
       },
       'webhook action sent',
     );

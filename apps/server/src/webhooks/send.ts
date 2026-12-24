@@ -5,11 +5,24 @@ import type { renderRequest } from './template.ts';
 export const WEBHOOK_TIMEOUT_MS = 10_000;
 
 /** How much of the receiver's answer is read before the rest is dropped. */
-const MAX_READ_BYTES = 64 * 1024;
+export const MAX_READ_BYTES = 64 * 1024;
 
 export type SendResult =
   | { outcome: 'sent' | 'refused'; status: number }
-  | { outcome: 'timeout' | 'unreachable' };
+  | { outcome: 'timeout' }
+  /** `blocked`: the host has an address that `sendPublicWebhook` may not reach. */
+  | { outcome: 'unreachable'; blocked?: true };
+
+/**
+ * The configured headers with the two Pinwall sets itself, which they cannot replace. Throws on a
+ * value that cannot be sent.
+ */
+export function ownHeaders(configured: Record<string, string>, idempotencyKey: string): Headers {
+  const headers = new Headers(configured);
+  headers.set('idempotency-key', idempotencyKey);
+  headers.set('user-agent', `Pinwall/${PINWALL_VERSION}`);
+  return headers;
+}
 
 /** Reads and drops `body`, at most `MAX_READ_BYTES` of it, then cancels the rest. */
 async function drain(body: ReadableStream<Uint8Array> | null): Promise<void> {
@@ -44,9 +57,7 @@ export async function sendWebhook(
   try {
     // Inside the try: `Headers` throws on a value fetch cannot send, which is `unreachable`, and
     // the error is dropped because it may quote the value.
-    const headers = new Headers(req.headers);
-    headers.set('idempotency-key', idempotencyKey);
-    headers.set('user-agent', `Pinwall/${PINWALL_VERSION}`);
+    const headers = ownHeaders(req.headers, idempotencyKey);
     const res = await fetch(req.url, {
       method: req.method,
       headers,

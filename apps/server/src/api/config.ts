@@ -32,6 +32,7 @@ export function registerConfigRoutes(api: OpenAPIHono<AppEnv>): void {
       ...(config.visibility === 'personal' ? { visibility: 'personal' as const } : {}),
       ...(config.shareLinks === 'approved' ? { share_links: 'approved' as const } : {}),
       ...(everyoneRule(config) === 'off' ? {} : { everyone_projects: true as const }),
+      ...(config.projectWebhookHosts.length === 0 ? {} : { project_webhooks: true as const }),
       ...(config.abuseContact === null ? {} : { abuse_contact: config.abuseContact }),
       ...(config.termsUrl === null ? {} : { terms_url: config.termsUrl }),
       ...(config.privacyUrl === null ? {} : { privacy_url: config.privacyUrl }),

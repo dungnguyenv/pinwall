@@ -177,6 +177,9 @@ async function transfer(
         memberships: moved.membershipsDropped,
       }),
     );
+    if (moved.webhooksDropped > 0) {
+      console.log(t('transfer.webhooksDropped', { count: moved.webhooksDropped }));
+    }
     if (moved.renamedDefault !== null) {
       console.log(t('transfer.renamed', { from: describeUser(from), name: moved.renamedDefault }));
     }

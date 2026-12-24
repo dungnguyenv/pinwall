@@ -1,13 +1,14 @@
 # Webhook actions
 
 How to let an artifact's button send one HTTP request to a service you run, such as an agent that
-picks the artifact up when a reviewer asks for an update. You define the webhooks; editors only pick
-one by name.
+picks the artifact up when a reviewer asks for an update. You, the operator, define the webhooks, and
+you may let project owners [add their own](#webhooks-project-owners-add); editors only pick one.
 
 - [How it works](#how-it-works)
 - [Define webhooks](#define-webhooks)
 - [Placeholders](#placeholders)
 - [Who can use a webhook](#who-can-use-a-webhook)
+- [Webhooks project owners add](#webhooks-project-owners-add)
 - [What people see](#what-people-see)
 - [Limits](#limits)
 - [Example: a Multica autopilot](#example-a-multica-autopilot)
@@ -21,9 +22,9 @@ defined. When someone presses the button and confirms, the Pinwall server sends 
 browser. The URL, headers and body, which may hold a token, stay on the server and are never sent to
 the browser. The editor sees only each webhook's title.
 
-Webhooks live in the `PINWALL_WEBHOOKS` setting. With none set, the action dialog offers only links,
+Your webhooks live in the `PINWALL_WEBHOOKS` setting. With none set, and none
+[added by the project's owner](#webhooks-project-owners-add), the action dialog offers only links,
 as before. The artifact stores the webhook's `name`, so do not rename a webhook that artifacts use.
-The database schema is unchanged.
 
 ## Define webhooks
 
@@ -100,6 +101,10 @@ There is no placeholder for the comments. The receiver reads them itself, as des
 
 ## Who can use a webhook
 
+This section is about the webhooks in `PINWALL_WEBHOOKS`. Those a project's owner adds belong to that
+project only, whatever the owner's email: see
+[Webhooks project owners add](#webhooks-project-owners-add).
+
 In **team** mode (`PINWALL_VISIBILITY=team`, the default) every member already sees every project,
 so every webhook is open to every member, and `owners` is refused.
 
@@ -121,6 +126,47 @@ account whose verified email is listed in `owners` and use that account's projec
 
 Who may set or remove an artifact's action is the same as for a link. An agent connected over MCP
 can do it as that person, with `set_external_action` and the webhook's name.
+
+## Webhooks project owners add
+
+In **personal** mode you can let the owner of a project add webhooks to it, without asking you and
+without a restart. It is off until you say which hosts they may send to:
+
+```sh
+PINWALL_PROJECT_WEBHOOK_HOSTS=agent.example.com,*.hooks.example.com
+```
+
+`*.hooks.example.com` stands for every name below `hooks.example.com`, not for that name itself. `*`
+alone stands for every public host.
+
+The owner then finds **Webhooks…** in the project's menu and fills in a title, the method, URL,
+headers and body, with the same rules and [placeholders](#placeholders) as yours, and with these
+differences:
+
+- **`https://` only,** whatever `PINWALL_WEBHOOKS_ALLOW_HTTP` says, and a host name, not an address.
+- **Never to an internal address.** Pinwall looks the host up for each request and connects only
+  when all its addresses are public. Private, loopback, link-local and other reserved ranges, cloud
+  metadata among them, are refused also when they are on your list. People read "could not be
+  reached"; the log line has `"blocked":true`.
+- **Write-only.** The URL, headers and body are stored encrypted with a key made from
+  `PINWALL_SECRET_KEY`. Nobody sees them again, the owner included: the list shows the title, method
+  and host, and changing a URL means entering its headers again too.
+- **`{{user.email}}` is empty** when the person who pressed the button is neither the owner nor a
+  member the owner added, but sees the project because everyone may. The owner does not see their
+  email in Pinwall either.
+- **At most 10** for each project, and 16 KiB for each request.
+
+Editors find them in the picker after yours. Everything else, who may press the button, the
+confirmation and the [limits](#limits), is the same.
+
+A button turns unavailable when its webhook is removed or its host is no longer on your list. It
+works again when the host is back. Moving the project to another account deletes its webhooks, as
+does restoring a [backup](backup.md) with another secret key. Pinwall logs a line when one is added,
+changed or removed, with the person, project, webhook and host.
+
+**Before you use `*`:** a service on a public address that trusts whatever comes from Pinwall's own
+address, by an allowlist in a firewall for example, can then be reached by every project owner. List
+the hosts instead when you have one.
 
 ## What people see
 

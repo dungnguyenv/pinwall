@@ -7,7 +7,7 @@ import type { ColumnType, Generated, Selectable } from 'kysely';
  * through the raw SQL in `dialect.ts`.
  * `tombstones` comes from migration `0002_publishing`; `project_members`, `instance_settings` and
  * the owner, approval and quota columns from `0003_spaces`; `folders` and `artifacts.folder_id`
- * from `0005_folders`.
+ * from `0005_folders`; `project_webhooks` from `0009_project_webhooks`.
  */
 export interface Database {
   users: UsersTable;
@@ -33,6 +33,7 @@ export interface Database {
   leases: LeasesTable;
   tombstones: TombstonesTable;
   project_members: ProjectMembersTable;
+  project_webhooks: ProjectWebhooksTable;
   instance_settings: InstanceSettingsTable;
 }
 
@@ -180,6 +181,23 @@ export interface ProjectMembersTable {
   /** Who added them; null once that person is gone. */
   added_by: string | null;
   created_at: Fixed<number>;
+}
+
+/** A webhook the project's owner added (`0009_project_webhooks`), for that project's artifacts. */
+export interface ProjectWebhooksTable {
+  /** `newWebhookName()`: what an artifact's `external_action` stores. */
+  name: Fixed<string>;
+  project_id: Fixed<string>;
+  title: string;
+  method: string;
+  /** The host of the URL, with its port when it has one: the only part of it in the clear. */
+  host: string;
+  /** The URL, headers and body as JSON, encrypted with a key of this row's own. */
+  sealed_request: string;
+  /** Who added it; null once that person is gone. */
+  created_by: string | null;
+  created_at: Fixed<number>;
+  updated_at: number;
 }
 
 /** A folder of a project (`0005_folders`): one level deep, it only groups artifacts. */

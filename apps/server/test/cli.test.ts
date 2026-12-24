@@ -97,6 +97,7 @@ test('migrate applies the migrations and exits', async () => {
         '0006_saved_shares',
         '0007_artifact_action',
         '0008_artifact_links',
+        '0009_project_webhooks',
       ],
     }),
   );

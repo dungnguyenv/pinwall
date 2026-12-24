@@ -25,6 +25,7 @@ const ALL_MIGRATIONS = [
   '0006_saved_shares',
   '0007_artifact_action',
   '0008_artifact_links',
+  '0009_project_webhooks',
 ];
 
 type Rows = { [K in keyof Database]: Required<Insertable<Database[K]>>[] };
@@ -292,6 +293,19 @@ function graph(): Rows {
         resolved_in_version_id: 'ver_1',
       }),
     ],
+    project_webhooks: [
+      {
+        name: 'wh-0123456789abcdefghjk',
+        project_id: 'prj_1',
+        title: 'Tác nhân của tôi',
+        method: 'POST',
+        host: 'agent.example.com',
+        sealed_request: 'sealed',
+        created_by: user,
+        created_at: T,
+        updated_at: T + 1,
+      },
+    ],
     leases: [{ name: 'job:gc', holder: 'host-1', expires_at: T + 60_000 }],
     tombstones: [
       { kind: 'artifact', key: 'art_0', deleted_at: T, expires_at: null },
@@ -379,6 +393,7 @@ describe.each(dialects)('%s schema', (dialect) => {
       'oauth_grants',
       'oauth_tokens',
       'projects',
+      'project_webhooks',
       'folders',
       'artifacts',
       'artifact_tags',
@@ -588,7 +603,7 @@ describe.each(dialects)('%s schema', (dialect) => {
         ({ external_links: _, ...artifact }) => ({ ...artifact, external_action: action }) as never,
       ),
     });
-    expect(await migrateToLatest(h)).toEqual(['0008_artifact_links']);
+    expect(await migrateToLatest(h)).toContain('0008_artifact_links');
     expect(await ids(h, 'artifacts', 'external_action')).toEqual([action]);
     expect(await ids(h, 'artifacts', 'external_links')).toEqual([null]);
   });

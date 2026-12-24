@@ -51,7 +51,7 @@ const SECTION_INTROS: Record<ConfigSection, string> = {
   spaces:
     'Whether every member sees every project, or each person has a space of their own. Changing it takes a restart.',
   actions:
-    'Webhooks an editor can attach to an artifact, so a button in the review viewer sends one HTTP request to a service you run, such as an agent that should pick the artifact up. Changing either variable takes a restart.',
+    'Webhooks an editor can attach to an artifact, so a button in the review viewer sends one HTTP request to a service you run, such as an agent that should pick the artifact up. Changing any of these variables takes a restart.',
   limits:
     'The `*_BYTES` limits accept the size syntax above. A publish that goes over any limit is refused.',
   lifetimes: 'Durations accept the syntax above.',
@@ -453,6 +453,15 @@ export const CONFIG_VARS: readonly ConfigVar[] = [
     default: 'false',
     description:
       'Allow a webhook URL that starts with http:// instead of https://. Only for a service reached over a trusted network: the request, and any token in it, is sent unencrypted. Pinwall warns at start while a webhook uses it.',
+  },
+  {
+    name: 'PINWALL_PROJECT_WEBHOOK_HOSTS',
+    section: 'actions',
+    secret: false,
+    default: null,
+    defaultNote: 'none: only the admin defines webhooks',
+    description:
+      "personal mode only: lets a project's owner add webhooks for that project in the app, for the hosts listed here, separated by commas. agent.example.com allows that host, *.example.com every host below example.com, and * every public host. These webhooks use https:// and never reach a private or other internal address.",
   },
 
   // Upload limits

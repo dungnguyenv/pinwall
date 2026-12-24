@@ -18,6 +18,11 @@ export const PublicConfig = z.object({
    * (`PINWALL_EVERYONE_PROJECTS`, `personal` mode); absent otherwise.
    */
   everyone_projects: z.literal(true).optional(),
+  /**
+   * `true` when a project's owner may add webhooks for it (`PINWALL_PROJECT_WEBHOOK_HOSTS`,
+   * `personal` mode); absent otherwise.
+   */
+  project_webhooks: z.literal(true).optional(),
   /** An email address or an http(s) URL for reports of abuse; sent only when the admin set one. */
   abuse_contact: z.string().optional(),
   /** An http(s) URL of the terms of use; sent only when the admin set one. */

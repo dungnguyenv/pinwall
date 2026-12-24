@@ -426,7 +426,7 @@ export const libraryTools: ToolModule = (server, ctx) => {
                 }),
               ),
             ]),
-        // By name and title only, as `GET /webhooks` gives them: the rest is for the admin.
+        // By name and title only, as `GET /webhooks` gives them: the rest is for whoever added it.
         ...(webhooks.length === 0
           ? []
           : [

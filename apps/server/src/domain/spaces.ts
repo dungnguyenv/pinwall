@@ -180,6 +180,18 @@ export async function roleIn(db: Db, scope: Scope, projectId: string): Promise<P
 }
 
 /**
+ * Whether the project's owner sees the viewer's email: they are the owner, or a member the owner
+ * let in. Not someone who sees the project only because everyone may.
+ */
+export async function ownerKnowsEmail(
+  db: Db,
+  scope: ViewerScope,
+  projectId: string,
+): Promise<boolean> {
+  return (await rolesIn(db, { ...scope, everyone: 'off' }, [projectId])).has(projectId);
+}
+
+/**
  * The viewer's role in each of `projectIds` they can see; the others are left out. Team mode and
  * the system: 'owner' for each, without a query.
  */
@@ -280,7 +292,8 @@ export type SpaceAction =
   | 'revokeShareLink'
   | 'manageProject'
   | 'manageFolders'
-  | 'manageMembers';
+  | 'manageMembers'
+  | 'manageWebhooks';
 
 /** 'own': only on what the person published (an artifact or version) or made (a link). */
 type Allowed = 'yes' | 'own' | 'no';
@@ -298,6 +311,7 @@ const ALLOWED: Record<SpaceAction, Record<ProjectRole, Allowed>> = {
   // Folders only group: deleting one deletes no artifact (spec 2026-12-03 §4).
   manageFolders: { owner: 'yes', editor: 'yes', viewer: 'no' },
   manageMembers: { owner: 'yes', editor: 'no', viewer: 'no' },
+  manageWebhooks: { owner: 'yes', editor: 'no', viewer: 'no' },
 };
 
 /**
