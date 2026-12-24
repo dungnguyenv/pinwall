@@ -41,18 +41,15 @@ export function useArtifactPersonalStorage({
 }: ArtifactPersonalStorageOptions): ArtifactPersonalStorage {
   const queryClient = useQueryClient();
   const artifactId = artifact.id;
-  const current = artifact.current_version?.number ?? null;
+  const currentVersion = artifact.current_version;
   const isHtmlArtifact = artifact.kind === 'html';
   const showingCurrent =
-    shownNumber !== null &&
-    current !== null &&
-    shownNumber === current &&
-    artifact.current_version !== null;
+    shownNumber !== null && currentVersion !== null && shownNumber === currentVersion.number;
   const activeCurrentVersionId =
-    isHtmlArtifact && showingCurrent && heldGrant?.n === current
-      ? (artifact.current_version?.id ?? null)
+    isHtmlArtifact && showingCurrent && heldGrant?.n === currentVersion.number
+      ? currentVersion.id
       : null;
-  const statusVersionId = isHtmlArtifact ? (artifact.current_version?.id ?? null) : null;
+  const statusVersionId = isHtmlArtifact ? (currentVersion?.id ?? null) : null;
 
   const storageStatus = usePersonalStorageStatus(
     artifactId,
@@ -76,6 +73,8 @@ export function useArtifactPersonalStorage({
     () => void queryClient.invalidateQueries({ queryKey: qk.me }),
     [queryClient],
   );
+  // Triggered while switching versions or refreshing after a publish, when cached status still
+  // refers to an older current_version_id before the new version's status query settles.
   const alignedStatus =
     storageStatus.data !== undefined &&
     storageStatus.data.artifact_id === artifactId &&

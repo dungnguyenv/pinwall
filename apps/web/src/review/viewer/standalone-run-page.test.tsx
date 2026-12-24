@@ -307,20 +307,11 @@ test('shows recoverable error when preview grant fails and retries cleanly', asy
   expect(await screen.findByTitle('Pricing, v1')).toHaveAttribute('src', grantUrl(1));
 });
 
-test('defers same-version grant renewal until near expiry and disconnects on account_mismatch', async () => {
+test('defers same-version grant renewal until near expiry', async () => {
   serveReview({ versions: [1] });
   let grantSeq = 0;
-  const grantedStatus = makeStatus({ id: 'ver_1', number: 1 }, { id: 'ver_1', number: 1 }, 1);
-  let meFetches = 0;
 
   server.use(
-    http.get(`${API}/me`, () => {
-      meFetches += 1;
-      return HttpResponse.json(reviewer);
-    }),
-    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
-      HttpResponse.json(grantedStatus),
-    ),
     http.get(`${API}/artifacts/art_1/versions/:n/preview`, () => {
       grantSeq += 1;
       if (grantSeq === 1) {
@@ -341,18 +332,6 @@ test('defers same-version grant renewal until near expiry and disconnects on acc
         }),
       );
     }),
-    http.post(`${API}/artifacts/art_1/personal-storage/get`, () =>
-      HttpResponse.json(
-        {
-          error: {
-            code: 'forbidden',
-            message: 'Account changed',
-            details: { reason: 'account_mismatch' },
-          },
-        },
-        { status: 403 },
-      ),
-    ),
   );
 
   const { queryClient } = renderRoute('/a/art_1/run', { me: reviewer });
@@ -370,17 +349,250 @@ test('defers same-version grant renewal until near expiry and disconnects on acc
       timeout: 1500,
     },
   );
+});
 
-  // Connect with the renewed proof; account_mismatch immediately closes the port and refreshes /me.
-  const ch = connectFrame(frame, PROOF_V2);
+test('tears down cached artifact and grant when /me switches to an unauthorized user', async () => {
+  const userB = fx.me({ id: 'usr_2', name: 'Bob', role: 'member' });
+  const s = serveReview({ versions: [1] });
+  let activeUser = reviewer;
+  let previewCalls = 0;
+
+  server.use(
+    http.get(`${API}/me`, () => HttpResponse.json(activeUser)),
+    http.get(`${API}/artifacts/art_1`, () => {
+      if (activeUser.id !== reviewer.id) {
+        return apiError(403, 'forbidden', 'You do not have access to this artifact.');
+      }
+      return HttpResponse.json(s.artifact);
+    }),
+    http.get(`${API}/artifacts/art_1/versions/:n/preview`, () => {
+      previewCalls += 1;
+      return HttpResponse.json(
+        fx.grant({
+          url: 'https://content.example/g/user-a-v1/',
+          storage_proof: PROOF_V1,
+          expires_at: Date.now() + 600_000,
+        }),
+      );
+    }),
+    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
+      HttpResponse.json(makeStatus({ id: 'ver_1', number: 1 }, { id: 'ver_1', number: 1 }, 1)),
+    ),
+    http.post(`${API}/artifacts/art_1/personal-storage/get`, () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'forbidden',
+            message: 'Account changed',
+            details: { reason: 'account_mismatch' },
+          },
+        },
+        { status: 403 },
+      ),
+    ),
+  );
+
+  renderRoute('/a/art_1/run', { me: reviewer });
+  const frameA = (await screen.findByTitle('Pricing, v1')) as HTMLIFrameElement;
+  expect(frameA).toHaveAttribute('src', 'https://content.example/g/user-a-v1/');
+  expect(previewCalls).toBe(1);
+
+  const chA = connectFrame(frameA, PROOF_V1);
+  const eventsA: unknown[] = [];
+  chA.port1.addEventListener('message', (ev) => eventsA.push(ev.data));
+  chA.port1.start();
+
+  // Another tab switches session to unauthorized user B; A's storage call hits account_mismatch.
+  activeUser = userB;
+  chA.port1.postMessage({ pinwallStorage: 1, id: 'acct_denied', op: 'get', key: 'progress' });
+
+  await waitFor(() =>
+    expect(eventsA).toContainEqual(expect.objectContaining({ type: 'disconnected' })),
+  );
+  // Session cache is wiped and B's 403 renders without mounting any iframe or reusing A's grant.
+  expect(await screen.findByText('You do not have access to this artifact.')).toBeInTheDocument();
+  expect(screen.queryByTitle('Pricing, v1')).not.toBeInTheDocument();
+  expect(document.querySelector('iframe')).toBeNull();
+  expect(previewCalls).toBe(1);
+  chA.port1.close();
+});
+
+test('clears previous user grant cache and fetches fresh grant and proof when /me switches to another authorized user', async () => {
+  const userB = fx.me({ id: 'usr_2', name: 'Bob', role: 'member' });
+  const s = serveReview({ versions: [1] });
+  let activeUser = reviewer;
+  const previewUsers: string[] = [];
+
+  server.use(
+    http.get(`${API}/me`, () => HttpResponse.json(activeUser)),
+    http.get(`${API}/artifacts/art_1`, () => HttpResponse.json(s.artifact)),
+    http.get(`${API}/artifacts/art_1/versions/:n/preview`, () => {
+      previewUsers.push(activeUser.id);
+      const isA = activeUser.id === reviewer.id;
+      return HttpResponse.json(
+        fx.grant({
+          url: isA
+            ? 'https://content.example/g/user-a-v1/'
+            : 'https://content.example/g/user-b-v1/',
+          storage_proof: isA ? PROOF_V1 : PROOF_V2,
+          expires_at: Date.now() + 600_000,
+        }),
+      );
+    }),
+    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
+      HttpResponse.json(makeStatus({ id: 'ver_1', number: 1 }, { id: 'ver_1', number: 1 }, 1)),
+    ),
+    http.post(`${API}/artifacts/art_1/personal-storage/get`, ({ request }) => {
+      const expected = request.headers.get(PERSONAL_STORAGE_USER_HEADER);
+      if (expected !== activeUser.id) {
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'forbidden',
+              message: 'Account changed',
+              details: { reason: 'account_mismatch' },
+            },
+          },
+          { status: 403 },
+        );
+      }
+      return HttpResponse.json({
+        found: true,
+        key: 'progress',
+        value: { owner: activeUser.id },
+        revision: 1,
+        byte_size: 20,
+        updated_at: Date.now(),
+      });
+    }),
+  );
+
+  renderRoute('/a/art_1/run', { me: reviewer });
+  const frameA = (await screen.findByTitle('Pricing, v1')) as HTMLIFrameElement;
+  expect(frameA).toHaveAttribute('src', 'https://content.example/g/user-a-v1/');
+
+  const chA = connectFrame(frameA, PROOF_V1);
+  activeUser = userB;
+  chA.port1.postMessage({ pinwallStorage: 1, id: 'acct_switch', op: 'get', key: 'progress' });
+
+  // Must unmount A's frame, wipe stale preview cache, and load B's fresh grant URL.
+  await waitFor(() => {
+    const frame = screen.queryByTitle('Pricing, v1');
+    expect(frame).toHaveAttribute('src', 'https://content.example/g/user-b-v1/');
+  });
+  expect(previewUsers).toEqual(['usr_1', 'usr_2']);
+  chA.port1.close();
+
+  const frameB = screen.getByTitle('Pricing, v1') as HTMLIFrameElement;
+  // A's old proof must not connect to B's bridge.
+  const staleCh = connectFrame(frameB, PROOF_V1);
+  const staleReplies: unknown[] = [];
+  staleCh.port1.onmessage = (e) => staleReplies.push(e.data);
+  staleCh.port1.postMessage({ pinwallStorage: 1, id: 'stale', op: 'status' });
+  await new Promise((r) => setTimeout(r, 30));
+  expect(staleReplies).toEqual([]);
+  staleCh.port1.close();
+
+  // B's fresh proof connects and reads strictly as usr_2.
+  const chB = connectFrame(frameB, PROOF_V2);
+  const resB = await sendRpc(chB.port1, { id: 'b_read', op: 'get', key: 'progress' });
+  expect(resB).toMatchObject({
+    ok: true,
+    result: { found: true, key: 'progress', value: { owner: 'usr_2' }, revision: 1 },
+  });
+  chB.port1.close();
+});
+
+test('immediately removes iframe and disconnects storage when background grant renewal is denied (403)', async () => {
+  serveReview({ versions: [1] });
+  let previewCalls = 0;
+
+  server.use(
+    http.get(`${API}/artifacts/art_1/personal-storage/status`, () =>
+      HttpResponse.json(makeStatus({ id: 'ver_1', number: 1 }, { id: 'ver_1', number: 1 }, 0)),
+    ),
+    http.get(`${API}/artifacts/art_1/versions/:n/preview`, () => {
+      previewCalls += 1;
+      if (previewCalls === 1) {
+        return HttpResponse.json(
+          fx.grant({
+            url: grantUrl(1),
+            storage_proof: PROOF_V1,
+            expires_at: Date.now() + 600_000,
+          }),
+        );
+      }
+      return apiError(403, 'forbidden', 'Access to this artifact was revoked.');
+    }),
+  );
+
+  const { queryClient } = renderRoute('/a/art_1/run', { me: reviewer });
+  const frame = (await screen.findByTitle('Pricing, v1')) as HTMLIFrameElement;
+  const ch = connectFrame(frame, PROOF_V1);
   const events: unknown[] = [];
   ch.port1.addEventListener('message', (ev) => events.push(ev.data));
   ch.port1.start();
-  const prevMeFetches = meFetches;
-  ch.port1.postMessage({ pinwallStorage: 1, id: 'acct_1', op: 'get', key: 'k' });
+
+  // Background renewal returns 403 while TanStack Query retains the previous grant in `data`.
+  await act(() => queryClient.refetchQueries({ queryKey: qk.preview('art_1', 1, 'review') }));
+
+  expect(await screen.findByText('Access to this artifact was revoked.')).toBeInTheDocument();
+  expect(screen.queryByTitle('Pricing, v1')).not.toBeInTheDocument();
+  expect(document.querySelector('iframe')).toBeNull();
   await waitFor(() =>
     expect(events).toContainEqual(expect.objectContaining({ type: 'disconnected' })),
   );
-  await waitFor(() => expect(meFetches).toBeGreaterThan(prevMeFetches));
   ch.port1.close();
+});
+
+test('keeps loaded frame alive during transient 500 renewal failure until expiry, then offers Retry recovery', async () => {
+  serveReview({ versions: [1] });
+  let previewCalls = 0;
+
+  server.use(
+    http.get(`${API}/artifacts/art_1/versions/:n/preview`, () => {
+      previewCalls += 1;
+      if (previewCalls === 1) {
+        return HttpResponse.json(
+          fx.grant({
+            url: 'https://content.example/g/v1-short/',
+            storage_proof: PROOF_V1,
+            expires_at: Date.now() + 140,
+          }),
+        );
+      }
+      if (previewCalls === 2) {
+        return apiError(500, 'internal', 'Temporary outage');
+      }
+      return HttpResponse.json(
+        fx.grant({
+          url: 'https://content.example/g/v1-recovered/',
+          storage_proof: PROOF_V2,
+          expires_at: Date.now() + 600_000,
+        }),
+      );
+    }),
+  );
+
+  const { user, queryClient } = renderRoute('/a/art_1/run', { me: reviewer });
+  const frame = (await screen.findByTitle('Pricing, v1')) as HTMLIFrameElement;
+  expect(frame).toHaveAttribute('src', 'https://content.example/g/v1-short/');
+
+  // Transient 500 while loaded grant is still valid keeps the frame usable.
+  await act(() => queryClient.refetchQueries({ queryKey: qk.preview('art_1', 1, 'review') }));
+  expect(screen.getByTitle('Pricing, v1')).toHaveAttribute(
+    'src',
+    'https://content.example/g/v1-short/',
+  );
+
+  // Once the loaded grant actually expires, the error screen with Retry appears.
+  expect(await screen.findByText('Temporary outage', {}, { timeout: 1500 })).toBeInTheDocument();
+  expect(document.querySelector('iframe')).toBeNull();
+
+  // Clicking Retry loads the fresh grant immediately.
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTitle('Pricing, v1')).toHaveAttribute(
+    'src',
+    'https://content.example/g/v1-recovered/',
+  );
 });
