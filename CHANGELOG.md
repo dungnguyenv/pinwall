@@ -27,7 +27,8 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   review viewer on the current version. Access is isolated per user and artifact over a grant-bound
   `MessagePort`, off by default, and re-prompts on every new version. Manage usage, revoke access
   and clear your own data per artifact in the review menu or under **Settings → Personal storage**.
-  Personal storage is included in `pinwall backup` and `pinwall restore`.
+  Personal storage is included in `pinwall backup` and `pinwall restore`. The Pinwall skill and
+  the MCP tools `get_project` and `whoami` explain how to save progress with consent.
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
   review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
   the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,

@@ -48,7 +48,7 @@ export const TOOL_NAMES = [
 /** Sent to the client at `initialize`; agents read it before choosing a tool. */
 export const SERVER_INSTRUCTIONS = [
   'Pinwall keeps the HTML pages, sites and Markdown documents you publish so people can review them and pin comments on them.',
-  '1. Before publishing, call get_project (the project the user named, else the default one) and follow its instructions.',
+  '1. Before publishing, call get_project (the project the user named, else the default one) and follow its instructions. For HTML that saves progress, see its authoring notes on window.pinwall.storage.',
   '2. Publish: if you can run shell commands, call create_publish_session and run the command it returns; otherwise call publish_inline. To change an existing artifact without its source on disk, call edit_artifact; with a shell, create_download_session gets the files.',
   '3. Answer with the review link first.',
   '4. To address feedback: list_comments (each thread shows its source lines), fix the source or call edit_artifact, then resolve_comments with the new version_id.',

@@ -108,6 +108,13 @@ test('the skill names every tool and nothing that does not exist', async () => {
   expect(named.filter((name) => name !== undefined && !known.has(name))).toEqual([]);
 });
 
+test('the skill explains how a page can save personal progress with consent', () => {
+  expect(skill).toContain('<meta name="pinwall-storage" content="1">');
+  expect(skill).toContain('window.pinwall.storage');
+  expect(skill).toContain('requestAccess()');
+  expect(skill).toContain('expectedRevision');
+});
+
 test('the skill handles the space refusals', () => {
   for (const s of ['quota_exceeded', 'share_links_not_approved', 'shared with you', 'viewer'])
     expect(skill, s).toContain(s);

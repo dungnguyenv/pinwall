@@ -3,7 +3,7 @@ import { t } from '../lib/i18n.ts';
 
 /**
  * How published pages behave here: always the entry, link and completeness rules, then what the
- * isolation mode means for a page's storage.
+ * isolation mode permits and how to opt in to personal storage.
  */
 export function authoringNotes(config: Config): string[] {
   return [
@@ -13,5 +13,6 @@ export function authoringNotes(config: Config): string[] {
     config.isolation.mode === 'single-domain'
       ? t('mcp.notes.opaqueOrigin')
       : t('mcp.notes.perVersionOrigin'),
+    t('mcp.notes.personalStorage'),
   ];
 }

@@ -6,6 +6,7 @@ import type { UserRow } from '../../src/db/schema.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
 import type { ErrorCode } from '../../src/lib/errors.ts';
 import { t } from '../../src/lib/i18n.ts';
+import { authoringNotes } from '../../src/mcp/notes.ts';
 import { mcpBodyLimit } from '../../src/mcp/route.ts';
 import { SERVER_INSTRUCTIONS, TOOL_NAMES } from '../../src/mcp/server.ts';
 import { createSignedInUser, createUserToken } from '../helpers/auth.ts';
@@ -272,6 +273,7 @@ describe.each(dialects)('/mcp on %s', (dialect) => {
       t('mcp.notes.relativeLinks'),
       t('mcp.notes.selfContained'),
       t('mcp.notes.opaqueOrigin'),
+      t('mcp.notes.personalStorage'),
     ];
     expect(text).toBe(
       `${t('mcp.whoami.text', {
@@ -315,7 +317,7 @@ describe.each(dialects)('/mcp on %s', (dialect) => {
     const text = await whoami(await connect(await createUserToken(ctx, ada.user.id)));
     const first = text.split('\n')[0] ?? '';
     // One line carries them all, and the notes follow it.
-    expect(text.split('\n')).toHaveLength(1 + 4);
+    expect(text.split('\n')).toHaveLength(1 + authoringNotes(ctx.deps.config).length);
     expect(first).toContain(
       'Upload limit 95 MB per publish; inline limit 2 MB; 4 MB per file; 40 MB per version; ' +
         'at most 77 files per version. An upload URL is valid for 30 minutes.',
@@ -339,6 +341,7 @@ describe.each(dialects)('/mcp on %s', (dialect) => {
         t('mcp.notes.relativeLinks'),
         t('mcp.notes.selfContained'),
         t('mcp.notes.perVersionOrigin'),
+        t('mcp.notes.personalStorage'),
       ].map((n) => `- ${n}`),
     );
   });

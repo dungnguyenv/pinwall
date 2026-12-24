@@ -91,6 +91,9 @@ describe.each(dialects)('MCP library tools on %s', (dialect) => {
   test('get_project carries the authoring notes and the inline limit', async () => {
     const { text } = await callText(client, 'get_project', {});
     expect(text).toContain(`- ${t('mcp.notes.relativeLinks')}`);
+    expect(text).toContain('<meta name="pinwall-storage" content="1">');
+    expect(text).toContain('window.pinwall.storage');
+    expect(text).toContain('requestAccess()');
     expect(text).toMatch(/Inline publish limit: \d/);
   });
 
