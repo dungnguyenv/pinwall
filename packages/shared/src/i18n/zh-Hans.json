@@ -325,6 +325,7 @@
   "web.config.help.PINWALL_PORT": "Pinwall 监听的端口。",
   "web.config.help.PINWALL_PREVIEW_TTL": "Pinwall 授予的查看作品的访问权限持续多久（评审查看器和原始链接）。",
   "web.config.help.PINWALL_PRIVACY_URL": "隐私声明的 http(s) URL，从登录页链接。",
+  "web.config.help.PINWALL_PROJECT_WEBHOOK_HOSTS": "personal 模式：项目所有者可以自行添加 webhook 的主机。* 允许所有公共主机。未设置时，只有管理员能定义 webhook。",
   "web.config.help.PINWALL_PUBLIC_ORIGIN": "用户打开 Pinwall 使用的地址；所有链接、cookie 和重定向都基于它构建。",
   "web.config.help.PINWALL_QUOTA_ARTIFACTS": "每个人最多可拥有的作品数；0 表示无限制，管理员无限制，且可为某个人单独设值。",
   "web.config.help.PINWALL_QUOTA_BYTES": "每个人的存储上限（其所有版本的总大小）；0 表示无限制，管理员无限制，且可为某个人单独设值。",

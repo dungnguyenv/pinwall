@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { getDomain, parse as parseHostname } from 'tldts';
 import { z } from 'zod';
+import { isHostPattern } from '../webhooks/hosts.ts';
 import { parseDuration, parseList, parseSize } from './parse.ts';
 import { decodeSecretKey } from './secret-key.ts';
 import { type Config, ConfigError } from './types.ts';
@@ -536,6 +537,14 @@ export function loadConfig(
     );
   }
 
+  const projectWebhookHosts = r.list('PINWALL_PROJECT_WEBHOOK_HOSTS', lower, isHostPattern);
+  if (projectWebhookHosts.length > 0 && visibility === 'team') {
+    r.fail(
+      'PINWALL_PROJECT_WEBHOOK_HOSTS',
+      'is not allowed when PINWALL_VISIBILITY=team: everyone has the rights of an owner in every project there, so everyone could add webhooks',
+    );
+  }
+
   // Limits and lifetimes
   const limits = {
     maxUploadBytes: r.read('PINWALL_MAX_UPLOAD_BYTES', positiveSize) ?? 95_000_000,
@@ -589,6 +598,7 @@ export function loadConfig(
     privacyUrl,
     webhooks,
     webhooksAllowHttp,
+    projectWebhookHosts,
     limits,
     quota,
     ttl,

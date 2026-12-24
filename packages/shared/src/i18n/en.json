@@ -508,6 +508,7 @@
   "web.config.help.PINWALL_PRIVACY_URL": "An http(s) URL of your privacy notice, linked from the sign-in page.",
   "web.config.help.PINWALL_WEBHOOKS": "The webhooks an artifact's action may run. Never shown: its URLs and headers may hold tokens. The table below lists each one by host only.",
   "web.config.help.PINWALL_WEBHOOKS_ALLOW_HTTP": "true allows a webhook URL that starts with http://, which sends the request unencrypted. Pinwall warns at start while one does.",
+  "web.config.help.PINWALL_PROJECT_WEBHOOK_HOSTS": "personal mode: the hosts for which project owners may add webhooks themselves. * allows every public host. Unset, only the admin defines webhooks.",
   "web.config.help.PINWALL_MAX_UPLOAD_BYTES": "The largest single upload request Pinwall accepts.",
   "web.config.help.PINWALL_MAX_INLINE_BYTES": "The most content an agent can send inline in one publish over MCP.",
   "web.config.help.PINWALL_MAX_FILE_BYTES": "The largest single file inside an artifact version.",

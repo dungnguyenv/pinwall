@@ -697,6 +697,29 @@ describe('webhooks', () => {
     expect.stringMatching(new RegExp(`^PINWALL_WEBHOOKS: webhook "w": ${field}`)),
   ];
 
+  test('the hosts for project webhooks are lowercased, deduplicated and off by default', () => {
+    expect(loadConfig({}).projectWebhookHosts).toEqual([]);
+    const c = loadConfig({
+      ...personal,
+      PINWALL_PROJECT_WEBHOOK_HOSTS: 'Agent.example.com, *.hooks.example,agent.example.com',
+    });
+    expect(c.projectWebhookHosts).toEqual(['agent.example.com', '*.hooks.example']);
+  });
+
+  test('the hosts for project webhooks take host names only, and personal mode', () => {
+    expect(
+      issuesOf({
+        ...personal,
+        PINWALL_PROJECT_WEBHOOK_HOSTS: 'https://a.example,10.0.0.1,b.example',
+      }),
+    ).toEqual(['PINWALL_PROJECT_WEBHOOK_HOSTS: invalid entries: https://a.example, 10.0.0.1']);
+    expect(issuesOf({ PINWALL_PROJECT_WEBHOOK_HOSTS: '*' })).toEqual([
+      expect.stringMatching(
+        /^PINWALL_PROJECT_WEBHOOK_HOSTS: is not allowed .*PINWALL_VISIBILITY=team/,
+      ),
+    ]);
+  });
+
   test('unset gives no webhooks and no warning', () => {
     const c = loadConfig({});
     expect(c.webhooks).toEqual([]);
