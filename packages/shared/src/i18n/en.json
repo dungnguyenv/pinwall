@@ -637,6 +637,8 @@
   "web.review.defaultOpen.standaloneHint": "Open the current HTML page on its own without the review bar.",
   "web.review.defaultOpen.savedReview": "“{{name}}” now opens in review in this browser.",
   "web.review.defaultOpen.savedStandalone": "“{{name}}” now opens standalone in this browser.",
+  "web.review.defaultOpen.savedSessionOnlyReview": "“{{name}}” will open in review in this tab, but this browser could not save the setting.",
+  "web.review.defaultOpen.savedSessionOnlyStandalone": "“{{name}}” will open standalone in this tab, but this browser could not save the setting.",
   "web.review.openRaw": "Open raw page",
   "web.review.copyReviewLink": "Copy review link",
   "web.review.copyRawLink": "Copy raw link",

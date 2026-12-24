@@ -536,3 +536,71 @@ test('archived project page keeps accurate rights without calling active project
   // ProjectPage fetched its own project once; no extra per-card fetches happened.
   expect(requests.filter((r) => r === 'GET /projects/prj_arch')).toHaveLength(1);
 });
+
+test('PDF and other single non-HTML files omit Open standalone and stay on review links even when kind is html', async () => {
+  writeArtifactOpenMode(me.id, 'art_pdf', 'standalone');
+  writeArtifactOpenMode(me.id, 'art_csv', 'standalone');
+  writeArtifactOpenMode(me.id, 'art_htm', 'standalone');
+  serveLibrary({
+    artifacts: [
+      fx.artifact({
+        id: 'art_pdf',
+        name: 'Quarterly Report',
+        kind: 'html',
+        created_by: me.id,
+        current_version: fx.version({ entry_path: 'docs/report.PDF' }),
+      }),
+      fx.artifact({
+        id: 'art_csv',
+        name: 'Metrics Export',
+        kind: 'html',
+        created_by: me.id,
+        current_version: fx.version({ entry_path: 'data.csv' }),
+      }),
+      fx.artifact({
+        id: 'art_htm',
+        name: 'Legacy Widget',
+        kind: 'html',
+        created_by: me.id,
+        current_version: fx.version({ entry_path: 'widget/INDEX.HTM' }),
+      }),
+    ],
+  });
+
+  const { user } = renderRoute('/', { me });
+
+  const pdfLink = await screen.findByRole(
+    'link',
+    { name: artifactLink('Quarterly Report') },
+    TIMEOUT,
+  );
+  expect(pdfLink).toHaveAttribute('href', '/a/art_pdf');
+  let menu = await openArtifactMenu(user, 'Quarterly Report');
+  expect(within(menu).getAllByRole('menuitem').map(labelOf)).toEqual([
+    'Copy review link',
+    'Move…',
+    'Edit tags…',
+    'Delete artifact…',
+  ]);
+  await user.keyboard('{Escape}');
+
+  const csvLink = screen.getByRole('link', { name: artifactLink('Metrics Export') });
+  expect(csvLink).toHaveAttribute('href', '/a/art_csv');
+  menu = await openArtifactMenu(user, 'Metrics Export');
+  expect(within(menu).getAllByRole('menuitem').map(labelOf)).toEqual([
+    'Copy review link',
+    'Move…',
+    'Edit tags…',
+    'Delete artifact…',
+  ]);
+  await user.keyboard('{Escape}');
+
+  // Uppercase .HTM is a real HTML entry, so standalone default applies and menu swaps to Open in review.
+  const htmLink = screen.getByRole('link', { name: artifactLink('Legacy Widget') });
+  expect(htmLink).toHaveAttribute('href', '/a/art_htm/run');
+  menu = await openArtifactMenu(user, 'Legacy Widget');
+  expect(within(menu).getByRole('menuitem', { name: 'Open in review' })).toHaveAttribute(
+    'href',
+    '/a/art_htm',
+  );
+});

@@ -30,6 +30,7 @@ import {
 } from '../../api/versions.ts';
 import { useGoTo } from '../../lib/navigation.ts';
 import { MoveDialog } from '../../library/folders/move-dialog.tsx';
+import { canOpenStandalone } from '../../library/open-mode.ts';
 import {
   Button,
   copyText,
@@ -111,7 +112,12 @@ export function ReviewMenu(p: ReviewMenuProps) {
   // Standalone mode always runs the current HTML version, so hide it on non-HTML and older versions.
   const showStandalone =
     artifact.kind === 'html' && shown !== null && current !== null && shown === current.number;
-  const showDefaultOpen = showStandalone && me != null;
+  const showDefaultOpen =
+    canOpenStandalone(artifact) &&
+    shown !== null &&
+    current !== null &&
+    shown === current.number &&
+    me != null;
   const mayRestore =
     rights.publish && shown !== null && current !== null && shown !== current.number;
   const mayDelete = rights.deleteArtifact;

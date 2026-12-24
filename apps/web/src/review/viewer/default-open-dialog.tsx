@@ -78,15 +78,26 @@ export function DefaultOpenDialog({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (choice !== mode) {
-      setMode(choice);
-      toast.success(
-        t(
-          choice === 'standalone'
-            ? 'web.review.defaultOpen.savedStandalone'
-            : 'web.review.defaultOpen.savedReview',
-          { name: artifact.name },
-        ),
-      );
+      const { persisted } = setMode(choice);
+      if (persisted) {
+        toast.success(
+          t(
+            choice === 'standalone'
+              ? 'web.review.defaultOpen.savedStandalone'
+              : 'web.review.defaultOpen.savedReview',
+            { name: artifact.name },
+          ),
+        );
+      } else {
+        toast.warning(
+          t(
+            choice === 'standalone'
+              ? 'web.review.defaultOpen.savedSessionOnlyStandalone'
+              : 'web.review.defaultOpen.savedSessionOnlyReview',
+            { name: artifact.name },
+          ),
+        );
+      }
     }
     onOpenChange(false);
   }

@@ -22,7 +22,7 @@ test('isolates default open mode by user and artifact', () => {
   const htmlB = fx.artifact({ id: 'art_2', kind: 'html' });
 
   expect(resolveArtifactOpenMode('usr_1', htmlA)).toBe('review');
-  writeArtifactOpenMode('usr_1', 'art_1', 'standalone');
+  expect(writeArtifactOpenMode('usr_1', 'art_1', 'standalone')).toEqual({ persisted: true });
 
   expect(localStorage.getItem(artifactOpenModePrefKey('usr_1', 'art_1'))).toBe('standalone');
   expect(resolveArtifactOpenMode('usr_1', htmlA)).toBe('standalone');
@@ -31,17 +31,29 @@ test('isolates default open mode by user and artifact', () => {
   expect(resolveArtifactOpenMode(null, htmlA)).toBe('review');
 });
 
-test('keeps standalone preference across new HTML versions and ignores non-HTML or versionless artifacts', () => {
+test('allows .html/.htm (any case) across new versions and rejects PDF, single non-HTML files, Markdown, and versionless artifacts', () => {
   writeArtifactOpenMode('usr_1', 'art_1', 'standalone');
 
-  const htmlV2 = fx.artifact({
+  const htmlUpper = fx.artifact({
     id: 'art_1',
     kind: 'html',
-    current_version: fx.version({ id: 'ver_2', number: 2 }),
+    current_version: fx.version({ id: 'ver_2', number: 2, entry_path: 'dist/APP.HTM' }),
   });
-  expect(canOpenStandalone(htmlV2)).toBe(true);
-  expect(resolveArtifactOpenMode('usr_1', htmlV2)).toBe('standalone');
-  expect(artifactPrimaryPath(htmlV2, 'standalone')).toBe('/a/art_1/run');
+  expect(canOpenStandalone(htmlUpper)).toBe(true);
+  expect(resolveArtifactOpenMode('usr_1', htmlUpper)).toBe('standalone');
+  expect(artifactPrimaryPath(htmlUpper, 'standalone')).toBe('/a/art_1/run');
+
+  // Server tags non-Markdown files like PDF or CSV as `kind: 'html'`; entry_path must still be HTML.
+  for (const entryPath of ['report.pdf', 'docs/REPORT.PDF', 'data.csv', 'notes.txt', 'README']) {
+    const nonHtml = fx.artifact({
+      id: 'art_1',
+      kind: 'html',
+      current_version: fx.version({ id: 'ver_3', number: 3, entry_path: entryPath }),
+    });
+    expect(canOpenStandalone(nonHtml)).toBe(false);
+    expect(resolveArtifactOpenMode('usr_1', nonHtml)).toBe('review');
+    expect(artifactPrimaryPath(nonHtml, 'standalone')).toBe('/a/art_1');
+  }
 
   const markdown = fx.artifact({
     id: 'art_1',
@@ -58,7 +70,7 @@ test('keeps standalone preference across new HTML versions and ignores non-HTML 
   expect(artifactPrimaryPath(noVersion, 'standalone')).toBe('/a/art_1');
 });
 
-test('ignores unknown values in localStorage and survives throwing storage', () => {
+test('ignores unknown values in localStorage and handles fully blocked storage', () => {
   localStorage.setItem(artifactOpenModePrefKey('usr_1', 'art_1'), 'raw');
   expect(readArtifactOpenMode('usr_1', 'art_1')).toBe('review');
 
@@ -71,8 +83,57 @@ test('ignores unknown values in localStorage and survives throwing storage', () 
   const html = fx.artifact({ id: 'art_blocked', kind: 'html' });
   const { result } = renderHook(() => useArtifactOpenMode('usr_blocked', html));
   expect(result.current[0]).toBe('review');
-  act(() => result.current[1]('standalone'));
+  let outcome = { persisted: true };
+  act(() => {
+    outcome = result.current[1]('standalone');
+  });
+  expect(outcome).toEqual({ persisted: false });
   expect(result.current[0]).toBe('standalone');
+});
+
+test('keeps tab-local override when setItem throws QuotaExceededError while getItem still returns older stored value', () => {
+  const html = fx.artifact({ id: 'art_quota', kind: 'html' });
+  const key = artifactOpenModePrefKey('usr_quota', 'art_quota');
+
+  // Persist standalone first while storage works.
+  expect(writeArtifactOpenMode('usr_quota', 'art_quota', 'standalone')).toEqual({
+    persisted: true,
+  });
+  expect(localStorage.getItem(key)).toBe('standalone');
+
+  // Now only setItem fails (quota exceeded); getItem still reads the stale 'standalone'.
+  const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  });
+
+  const { result } = renderHook(() => useArtifactOpenMode('usr_quota', html));
+  expect(result.current[0]).toBe('standalone');
+
+  let outcome = { persisted: true };
+  act(() => {
+    outcome = result.current[1]('review');
+  });
+  expect(outcome).toEqual({ persisted: false });
+  // Stale localStorage value must not overwrite the user's new tab-local choice on subsequent reads.
+  expect(localStorage.getItem(key)).toBe('standalone');
+  expect(result.current[0]).toBe('review');
+  expect(readArtifactOpenMode('usr_quota', 'art_quota')).toBe('review');
+
+  // A cross-tab storage event clears the tab-local override in favor of the newly persisted value.
+  setSpy.mockRestore();
+  localStorage.setItem(key, 'standalone');
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'standalone' }));
+  });
+  expect(result.current[0]).toBe('standalone');
+
+  // Once writes succeed again, the new value persists cleanly.
+  act(() => {
+    outcome = result.current[1]('review');
+  });
+  expect(outcome).toEqual({ persisted: true });
+  expect(localStorage.getItem(key)).toBe('review');
+  expect(result.current[0]).toBe('review');
 });
 
 test('shares a single set of global listeners and syncs on storage, focus and visibility', () => {

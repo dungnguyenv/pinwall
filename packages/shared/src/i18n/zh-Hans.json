@@ -612,6 +612,8 @@
   "web.review.defaultOpen.review": "评审",
   "web.review.defaultOpen.reviewHint": "打开评审页，可使用评论、版本切换和评审工具。",
   "web.review.defaultOpen.savedReview": "在此浏览器中，“{{name}}”将默认在评审中打开。",
+  "web.review.defaultOpen.savedSessionOnlyReview": "“{{name}}”将在当前标签页默认在评审中打开，但浏览器未能保存此设置。",
+  "web.review.defaultOpen.savedSessionOnlyStandalone": "“{{name}}”将在当前标签页默认独立打开，但浏览器未能保存此设置。",
   "web.review.defaultOpen.savedStandalone": "在此浏览器中，“{{name}}”将默认独立打开。",
   "web.review.defaultOpen.standalone": "独立打开",
   "web.review.defaultOpen.standaloneHint": "直接独立打开当前 HTML 页面，不显示评审栏。",

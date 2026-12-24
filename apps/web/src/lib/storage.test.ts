@@ -21,7 +21,7 @@ function blockStorage() {
 test('storage helpers survive a throwing localStorage', () => {
   blockStorage();
   expect(readPref('pinwall.view', VIEWS, 'grid')).toBe('grid');
-  expect(() => writePref('pinwall.view', 'list')).not.toThrow();
+  expect(writePref('pinwall.view', 'list')).toBe(false);
 
   // The hook keeps the choice in memory for as long as the page is open.
   const { result } = renderHook(() => usePref('pinwall.view', VIEWS, 'grid'));

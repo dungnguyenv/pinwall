@@ -17,11 +17,14 @@ export function readPref<T extends string>(key: string, allowed: readonly T[], f
   return allowed.find((value) => value === stored) ?? fallback;
 }
 
-export function writePref(key: string, value: string): void {
+/** Stores `value` under `key`; returns false when browser storage rejects the write. */
+export function writePref(key: string, value: string): boolean {
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
     // Storage is unavailable: the caller's in-memory value still applies.
+    return false;
   }
 }
 

@@ -625,3 +625,85 @@ test('Default open mode setting shows only for current HTML artifacts and persis
     within(menu).queryByRole('menuitem', { name: 'Default open mode…' }),
   ).not.toBeInTheDocument();
 });
+
+test('Default open mode is hidden for PDF and non-HTML single files (even with kind html) while preserving Open raw page', async () => {
+  for (const entryPath of ['report.pdf', 'data.csv']) {
+    const s = serveReview();
+    s.artifact = {
+      ...s.artifact,
+      kind: 'html',
+      current_version: fx.version({ id: 'ver_3', number: 3, entry_path: entryPath }),
+    };
+    const { user } = renderRoute('/a/art_1', { me: reviewer });
+    await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+    const menu = await openMenu(user);
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'Default open mode…' }),
+    ).not.toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Open raw page' })).toHaveAttribute(
+      'href',
+      '/a/art_1/raw',
+    );
+    cleanup();
+  }
+
+  // Case-insensitive .HTM still shows Default open mode… on the current version.
+  const s = serveReview();
+  s.artifact = {
+    ...s.artifact,
+    kind: 'html',
+    current_version: fx.version({ id: 'ver_3', number: 3, entry_path: 'app/PAGE.HTM' }),
+  };
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  const menu = await openMenu(user);
+  expect(within(menu).getByRole('menuitem', { name: 'Default open mode…' })).toBeInTheDocument();
+});
+
+test('Default open mode warns and keeps the tab-local choice when setItem fails with an older stored value', async () => {
+  const quotaUser = fx.me({ id: 'usr_quota_ui', name: 'Nora', role: 'member' });
+  serveReview();
+  const { user } = renderRoute('/a/art_1', { me: quotaUser });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  // Persist Standalone while storage works.
+  let menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  let dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  await user.click(within(dialog).getByRole('radio', { name: /^Standalone/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), TIMEOUT);
+  expect(localStorage.getItem('pinwall:artifact-open-mode:usr_quota_ui:art_1')).toBe('standalone');
+
+  // Now only setItem fails with QuotaExceededError while getItem still returns 'standalone'.
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  });
+
+  menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  expect(within(dialog).getByRole('radio', { name: /^Standalone/ })).toBeChecked();
+  await user.click(within(dialog).getByRole('radio', { name: /^Review/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), TIMEOUT);
+
+  // Warn that the setting only applies in this tab and was not saved permanently.
+  expect(
+    await screen.findByText(
+      '“Pricing” will open in review in this tab, but this browser could not save the setting.',
+      {},
+      TIMEOUT,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText('“Pricing” now opens in review in this browser.'),
+  ).not.toBeInTheDocument();
+
+  // Reopening reflects Review (not bouncing back to the stale Standalone in localStorage).
+  menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  expect(within(dialog).getByRole('radio', { name: /^Review/ })).toBeChecked();
+});

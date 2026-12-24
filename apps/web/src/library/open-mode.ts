@@ -2,8 +2,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { ArtifactSummary } from '../api/dto.ts';
 import { reviewPath, runPath } from '../api/versions.ts';
 import { readText, writePref } from '../lib/storage.ts';
+import { artifactFormat } from './artifact-format.tsx';
 
 export type ArtifactOpenMode = 'review' | 'standalone';
+
+export interface WriteOpenModeResult {
+  /** True when written to browser storage; false when kept for this tab only. */
+  persisted: boolean;
+}
 
 const KEY_PREFIX = 'pinwall:artifact-open-mode:';
 const OPEN_MODES: readonly ArtifactOpenMode[] = ['review', 'standalone'];
@@ -13,18 +19,27 @@ export function artifactOpenModePrefKey(userId: string, artifactId: string): str
   return `${KEY_PREFIX}${userId}:${artifactId}`;
 }
 
-/** Only HTML artifacts with a current version can open at `/a/:id/run`. */
+/**
+ * Only artifacts whose current version is a real HTML entry (`.html`/`.htm`) can open
+ * standalone. The server stores non-Markdown files such as PDFs or CSVs with `kind: 'html'`,
+ * so `entry_path` must also resolve to `'html'` via `artifactFormat`.
+ */
 export function canOpenStandalone(
   artifact: Pick<ArtifactSummary, 'kind' | 'current_version'>,
 ): boolean {
-  return artifact.kind === 'html' && artifact.current_version !== null;
+  return (
+    artifact.kind === 'html' &&
+    artifact.current_version !== null &&
+    artifactFormat(artifact.current_version.entry_path) === 'html'
+  );
 }
 
 /**
- * In-memory fallback used only when localStorage rejects writes (e.g. Safari private mode
- * or blocked site data) so changing the mode in review still reflects on navigation back.
+ * Session-only overrides kept only when `localStorage.setItem` fails (e.g. private mode or
+ * `QuotaExceededError` while `getItem` still returns an older value). Updated only on writes
+ * and cross-tab `storage` events; never mutated during render.
  */
-const memoryPrefs = new Map<string, ArtifactOpenMode>();
+const sessionOverrides = new Map<string, ArtifactOpenMode>();
 const listeners = new Set<() => void>();
 let revision = 0;
 
@@ -35,7 +50,15 @@ function emitChange(): void {
 
 function onStorage(event: StorageEvent): void {
   // `event.key === null` occurs on `localStorage.clear()` in another tab.
-  if (event.key === null || event.key.startsWith(KEY_PREFIX)) emitChange();
+  if (event.key === null) {
+    sessionOverrides.clear();
+    emitChange();
+    return;
+  }
+  if (event.key.startsWith(KEY_PREFIX)) {
+    sessionOverrides.delete(event.key);
+    emitChange();
+  }
 }
 
 function onVisibilityChange(): void {
@@ -64,7 +87,7 @@ function getSnapshot(): number {
 }
 
 /**
- * Reads the stored open mode for `userId` and `artifactId`.
+ * Reads the effective stored open mode for `userId` and `artifactId` without mutating any state.
  * Returns `'review'` when signed out or when localStorage contains an unknown string.
  */
 export function readArtifactOpenMode(
@@ -73,30 +96,32 @@ export function readArtifactOpenMode(
 ): ArtifactOpenMode {
   if (!userId) return 'review';
   const key = artifactOpenModePrefKey(userId, artifactId);
+  const override = sessionOverrides.get(key);
+  if (override !== undefined) return override;
   const stored = readText(key, { max: 16 });
-  if (stored !== null) {
-    memoryPrefs.delete(key);
-    return OPEN_MODES.find((mode) => mode === stored) ?? 'review';
-  }
-  return memoryPrefs.get(key) ?? 'review';
+  return OPEN_MODES.find((mode) => mode === stored) ?? 'review';
 }
 
-/** Persists `mode` for `userId` and `artifactId` in this browser and notifies subscribers. */
+/**
+ * Persists `mode` for `userId` and `artifactId` in browser storage when available, falling back
+ * to a tab-local override when `localStorage.setItem` rejects the write, and notifies subscribers.
+ */
 export function writeArtifactOpenMode(
   userId: string,
   artifactId: string,
   mode: ArtifactOpenMode,
-): void {
+): WriteOpenModeResult {
   const key = artifactOpenModePrefKey(userId, artifactId);
-  writePref(key, mode);
-  if (readText(key, { max: 16 }) === mode) memoryPrefs.delete(key);
-  else memoryPrefs.set(key, mode);
+  const persisted = writePref(key, mode);
+  if (persisted) sessionOverrides.delete(key);
+  else sessionOverrides.set(key, mode);
   emitChange();
+  return { persisted };
 }
 
 /**
- * Effective open mode for `artifact`: non-HTML artifacts and artifacts with no current
- * version always resolve to `'review'` so library cards never point to an invalid `/run` URL.
+ * Effective open mode for `artifact`: non-HTML artifacts (including PDFs and other single files)
+ * and artifacts with no current version always resolve to `'review'`.
  */
 export function resolveArtifactOpenMode(
   userId: string | null | undefined,
@@ -128,13 +153,11 @@ export function useOpenModeSync(): number {
 export function useArtifactOpenMode(
   userId: string,
   artifact: Pick<ArtifactSummary, 'id' | 'kind' | 'current_version'>,
-): [ArtifactOpenMode, (mode: ArtifactOpenMode) => void] {
+): [ArtifactOpenMode, (mode: ArtifactOpenMode) => WriteOpenModeResult] {
   useOpenModeSync();
   const mode = resolveArtifactOpenMode(userId, artifact);
   const setMode = useCallback(
-    (next: ArtifactOpenMode) => {
-      writeArtifactOpenMode(userId, artifact.id, next);
-    },
+    (next: ArtifactOpenMode) => writeArtifactOpenMode(userId, artifact.id, next),
     [userId, artifact.id],
   );
   return [mode, setMode];
