@@ -13,11 +13,6 @@ import type {
 } from '../../api/dto.ts';
 import { qk } from '../../api/keys.ts';
 import { useArtifact, useProject } from '../../api/library.ts';
-import {
-  getPersonalStorageStatus,
-  refreshPersonalStorage,
-  usePersonalStorageStatus,
-} from '../../api/personal-storage.ts';
 import { useMe } from '../../api/session.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
 import { reviewPath, useReviewGrant, useVersion, useVersions } from '../../api/versions.ts';
@@ -43,7 +38,6 @@ import {
 import { ContentFrame } from '../frame/content-frame.tsx';
 import { CUSTOM_WIDTH, clampCustomWidth, type Device, frameBox } from '../frame/device.ts';
 import { type PickedAnchor, useFrameBridge } from '../frame/use-frame-bridge.ts';
-import { useStorageBridge } from '../frame/use-storage-bridge.ts';
 import { useLiveEvents } from '../live/use-live-events.ts';
 import { useFullScreen } from './full-screen.ts';
 import { LiveBanner } from './live-banner.tsx';
@@ -55,6 +49,7 @@ import { REVIEW_SHORTCUTS, type ReviewAction } from './shortcuts.ts';
 import { ShortcutsDialog } from './shortcuts-dialog.tsx';
 import { Stage, StageMessage, StagePill, useElementSize } from './stage.tsx';
 import { TopBar } from './top-bar.tsx';
+import { useArtifactPersonalStorage } from './use-artifact-personal-storage.ts';
 import { useShownVersion } from './use-shown-version.ts';
 
 const VERSION_NUMBER = /^[1-9]\d*$/;
@@ -333,74 +328,27 @@ function Review({
     onReturnFocus: full ? undefined : () => headingRef.current?.focus({ preventScroll: true }),
   });
 
-  const isHtmlArtifact = artifact.kind === 'html';
-  const showingCurrent =
-    shown !== null && current !== null && shown === current && artifact.current_version !== null;
-  const activeCurrentVersionId =
-    isHtmlArtifact && showingCurrent && held?.n === current
-      ? (artifact.current_version?.id ?? null)
-      : null;
-  const statusVersionId = isHtmlArtifact ? (artifact.current_version?.id ?? null) : null;
-  const storageStatus = usePersonalStorageStatus(
-    artifactId,
-    me.id,
-    statusVersionId,
-    isHtmlArtifact,
-  );
-  const loadStorageStatus = useCallback(
-    () =>
-      queryClient.fetchQuery({
-        queryKey: qk.personalStorageStatus(artifactId, me.id, statusVersionId),
-        queryFn: () => getPersonalStorageStatus(me.id, artifactId),
-      }),
-    [queryClient, artifactId, me.id, statusVersionId],
-  );
-  const onStorageMutated = useCallback(
-    () => refreshPersonalStorage(queryClient, artifactId),
-    [queryClient, artifactId],
-  );
-  const onStorageAccountMismatch = useCallback(
-    () => void queryClient.invalidateQueries({ queryKey: qk.me }),
-    [queryClient],
-  );
-  const alignedStorageStatus =
-    storageStatus.data !== undefined &&
-    storageStatus.data.artifact_id === artifactId &&
-    (statusVersionId === null || storageStatus.data.current_version_id === statusVersionId)
-      ? storageStatus.data
-      : undefined;
-  const storageBridge = useStorageBridge({
+  const storage = useArtifactPersonalStorage({
+    artifact,
     userId: me.id,
-    artifactId,
-    currentVersionId: activeCurrentVersionId,
-    proof: activeCurrentVersionId !== null ? held?.grant.storage_proof : undefined,
-    expiresAt: activeCurrentVersionId !== null ? held?.grant.expires_at : undefined,
-    status: alignedStorageStatus,
-    loadStatus: loadStorageStatus,
-    onMutated: onStorageMutated,
-    onAccountMismatch: onStorageAccountMismatch,
+    shownNumber: shown,
+    heldGrant: held,
   });
   const frameBridge = useMemo(
     () => ({
       ...bridge,
       frameRef: (el: HTMLIFrameElement | null) => {
         bridge.frameRef(el);
-        storageBridge.setFrame(el);
+        storage.bridge.setFrame(el);
       },
       onFrameLoad: () => {
         bridge.onFrameLoad();
-        storageBridge.onFrameLoad();
+        storage.bridge.onFrameLoad();
       },
     }),
-    [bridge, storageBridge],
+    [bridge, storage.bridge],
   );
-  const showPersonalStorageMenu =
-    isHtmlArtifact &&
-    alignedStorageStatus !== undefined &&
-    (alignedStorageStatus.entry_count > 0 ||
-      alignedStorageStatus.granted_version_id !== null ||
-      storageBridge.consentPromptOpen ||
-      storageBridge.hasActivity);
+  const showPersonalStorageMenu = storage.showMenuItem;
   // A page that takes no comments (a PDF) has no comment mode: it goes off, and stays off until
   // the frame shows a page that takes comments.
   const viewOnly = bridge.readOnly;
@@ -692,29 +640,24 @@ function Review({
           onPersonalStorage={showPersonalStorageMenu ? () => setStorageDialogOpen(true) : undefined}
         />
       )}
-      {!full &&
-      storageBridge.consentPromptOpen &&
-      alignedStorageStatus !== undefined &&
-      !alignedStorageStatus.granted_for_current &&
-      showingCurrent &&
-      activeCurrentVersionId !== null ? (
+      {!full && storage.consentBannerStatus !== null ? (
         <PersonalStorageConsentBanner
           userId={me.id}
           artifact={artifact}
-          status={alignedStorageStatus}
-          onGranted={storageBridge.notifyGranted}
-          onDeclined={storageBridge.notifyDeclined}
+          status={storage.consentBannerStatus}
+          onGranted={storage.bridge.notifyGranted}
+          onDeclined={storage.bridge.notifyDeclined}
         />
       ) : null}
       <ArtifactPersonalStorageDialog
         userId={me.id}
         artifact={artifact}
-        status={alignedStorageStatus}
-        showingCurrent={showingCurrent}
+        status={storage.alignedStatus}
+        showingCurrent={storage.showingCurrent}
         open={storageDialogOpen}
         onOpenChange={setStorageDialogOpen}
-        onGranted={storageBridge.notifyGranted}
-        onRevoked={storageBridge.notifyRevoked}
+        onGranted={storage.bridge.notifyGranted}
+        onRevoked={storage.bridge.notifyRevoked}
       />
       <div className="flex min-h-0 flex-1">
         <Stage
