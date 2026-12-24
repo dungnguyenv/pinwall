@@ -128,7 +128,7 @@ function ensurePort(){
 }
 function send(payload,timeoutMs){
   if(PROOF===null||!isDirectFrame){
-    return Promise.reject(PinwallStorageError("unavailable","Personal storage is only available in the signed-in Pinwall review viewer on the current version."));
+    return Promise.reject(PinwallStorageError("unavailable","Personal storage is only available when signed in to Pinwall on the current version."));
   }
   if(disconnected){
     return Promise.reject(PinwallStorageError("disconnected","Personal storage channel was closed."));

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  AppWindow,
   Copy,
   Database,
   Ellipsis,
@@ -19,7 +20,13 @@ import { errorMessage } from '../../api/client.ts';
 import type { ArtifactSummary, VersionSummary } from '../../api/dto.ts';
 import { useMe } from '../../api/session.ts';
 import { mayExpose, useArtifactRights } from '../../api/spaces.ts';
-import { rawPath, refreshVersions, restoreVersion, reviewPath } from '../../api/versions.ts';
+import {
+  rawPath,
+  refreshVersions,
+  restoreVersion,
+  reviewPath,
+  runPath,
+} from '../../api/versions.ts';
 import { useGoTo } from '../../lib/navigation.ts';
 import { MoveDialog } from '../../library/folders/move-dialog.tsx';
 import {
@@ -95,8 +102,12 @@ export function ReviewMenu(p: ReviewMenuProps) {
   const pinned = p.follow ? null : shown;
   const reviewHref = reviewPath(artifact.id, pinned);
   const rawHref = rawPath(artifact.id, pinned);
+  const runHref = runPath(artifact.id);
 
   const current = artifact.current_version;
+  // Standalone mode always runs the current HTML version, so hide it on non-HTML and older versions.
+  const showStandalone =
+    artifact.kind === 'html' && shown !== null && current !== null && shown === current.number;
   const mayRestore =
     rights.publish && shown !== null && current !== null && shown !== current.number;
   const mayDelete = rights.deleteArtifact;
@@ -139,6 +150,13 @@ export function ReviewMenu(p: ReviewMenuProps) {
         <MenuContent align="end">
           {shown === null ? null : (
             <>
+              {showStandalone ? (
+                <MenuItem asChild icon={<AppWindow />}>
+                  <a href={runHref} target="_blank" rel="noopener noreferrer">
+                    {t('web.review.openStandalone')}
+                  </a>
+                </MenuItem>
+              ) : null}
               {rawAllowed ? (
                 <MenuItem asChild icon={<ExternalLink />}>
                   <a href={rawHref} target="_blank" rel="noopener noreferrer">

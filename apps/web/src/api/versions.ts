@@ -35,6 +35,11 @@ export function rawPath(artifactId: string, n?: number | null): string {
   return `${reviewPath(artifactId, n)}/raw`;
 }
 
+/** The standalone run page of an artifact's current HTML version. */
+export function runPath(artifactId: string): string {
+  return `${reviewPath(artifactId)}/run`;
+}
+
 function listVersions(artifactId: string, cursor: string | null): Promise<VersionList> {
   return api(`/artifacts/${encodeURIComponent(artifactId)}/versions`, {
     query: { limit: VERSION_PAGE_SIZE, cursor },

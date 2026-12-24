@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { delay, HttpResponse, http } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -164,7 +164,8 @@ test('phones get Compare and Share in the menu', async () => {
 
   const menu = await openMenu(user);
   const labels = within(menu).getAllByRole('menuitem').map(labelOf);
-  expect(labels.slice(0, 6)).toEqual([
+  expect(labels.slice(0, 7)).toEqual([
+    'Open standalone',
     'Open raw page',
     'Copy review link',
     'Copy raw link',
@@ -202,6 +203,7 @@ test('a member who is not the publisher viewing the current version gets no vers
   const menu = await openMenu(user);
   // In team mode anyone signed in may file an artifact, as they may rename it (1.0).
   expect(within(menu).getAllByRole('menuitem').map(labelOf)).toEqual([
+    'Open standalone',
     'Open raw page',
     'Copy review link',
     'Copy raw link',
@@ -506,7 +508,8 @@ test('the phone menu offers the webhook action', async () => {
   await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
 
   const menu = await openMenu(user);
-  expect(within(menu).getAllByRole('menuitem').map(labelOf).slice(0, 4)).toEqual([
+  expect(within(menu).getAllByRole('menuitem').map(labelOf).slice(0, 5)).toEqual([
+    'Open standalone',
     'Open raw page',
     'Copy review link',
     'Copy raw link',
@@ -516,4 +519,53 @@ test('the phone menu offers the webhook action', async () => {
   expect(
     await screen.findByRole('alertdialog', { name: 'Send Request update?' }, TIMEOUT),
   ).toBeVisible();
+});
+
+test('Open standalone shows only for the current HTML version, with no publish or raw-approval requirement', async () => {
+  const s = serveReview();
+  const unapprovedViewer = fx.me({
+    id: 'usr_3',
+    name: 'Nora',
+    role: 'member',
+    can_create_share_links: false,
+  });
+  const { user, router } = renderRoute('/a/art_1', { me: unapprovedViewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  // Current HTML version: shown even without raw-link approval, pointing to stable /run URL.
+  let menu = await openMenu(user);
+  const standalone = within(menu).getByRole('menuitem', { name: 'Open standalone' });
+  expect(standalone).toHaveAttribute('href', '/a/art_1/run');
+  expect(standalone).toHaveAttribute('target', '_blank');
+  expect(standalone.getAttribute('rel')).toContain('noopener');
+  expect(standalone.getAttribute('rel')).toContain('noreferrer');
+  expect(
+    within(menu).getByRole('menuitem', { name: t('web.review.rawUnavailable') }),
+  ).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+
+  // Historical version: hidden so clicking never silently jumps to latest.
+  await act(() => router.navigate('/a/art_1/v/2'));
+  await screen.findByTitle('Pricing, v2', {}, TIMEOUT);
+  menu = await openMenu(user);
+  expect(within(menu).queryByRole('menuitem', { name: 'Open standalone' })).not.toBeInTheDocument();
+  await user.keyboard('{Escape}');
+
+  // Explicit current version URL (`/a/art_1/v/3`): still the current HTML version, so shown.
+  await act(() => router.navigate('/a/art_1/v/3'));
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  menu = await openMenu(user);
+  expect(within(menu).getByRole('menuitem', { name: 'Open standalone' })).toHaveAttribute(
+    'href',
+    '/a/art_1/run',
+  );
+  await user.keyboard('{Escape}');
+
+  // Non-HTML artifact (markdown / pdf): hidden even on current version.
+  cleanup();
+  s.artifact = { ...s.artifact, kind: 'markdown' };
+  const mdView = renderRoute('/a/art_1', { me: unapprovedViewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  menu = await openMenu(mdView.user);
+  expect(within(menu).queryByRole('menuitem', { name: 'Open standalone' })).not.toBeInTheDocument();
 });

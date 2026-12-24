@@ -27,6 +27,11 @@ const SearchPage = lazy(() =>
 const ReviewPage = lazy(() =>
   import('../review/viewer/review-page.tsx').then((m) => ({ default: m.ReviewPage })),
 );
+const StandaloneRunPage = lazy(() =>
+  import('../review/viewer/standalone-run-page.tsx').then((m) => ({
+    default: m.StandaloneRunPage,
+  })),
+);
 const ComparePage = lazy(() =>
   import('../review/compare/compare-page.tsx').then((m) => ({ default: m.ComparePage })),
 );
@@ -88,11 +93,14 @@ function AuthRoute({ wide, children }: { wide?: boolean; children: ReactNode }) 
   return <Suspense fallback={<AuthPageFallback wide={wide} />}>{children}</Suspense>;
 }
 
+const standaloneFallback = <div className="h-dvh w-full bg-canvas" />;
+
 /**
  * The app's route tree. Pages open to everyone sit at the top level; every
  * other page is a child of the `RequireAuth` shell layout, so a signed-out
  * visit to any of them, known or not, goes to sign in and comes back. The
- * OAuth consent page also needs a session, but stands alone without the shell.
+ * OAuth consent page and the standalone artifact run page also need a session,
+ * but stand alone without the shell.
  */
 export function buildRoutes(): RouteObject[] {
   return [
@@ -128,6 +136,17 @@ export function buildRoutes(): RouteObject[] {
           <AuthRoute wide>
             <ConsentPage />
           </AuthRoute>
+        </RequireAuth>
+      ),
+    },
+    // Standalone host for an HTML artifact's current version: requires a session, no shell.
+    {
+      path: '/a/:artifactId/run',
+      element: (
+        <RequireAuth skeleton={standaloneFallback}>
+          <Suspense fallback={standaloneFallback}>
+            <StandaloneRunPage />
+          </Suspense>
         </RequireAuth>
       ),
     },
