@@ -161,6 +161,37 @@ describe('sendPublicWebhook, what it sends', () => {
     });
   });
 
+  test('an answer of 101 ends at once as unreachable, and does not hang', async () => {
+    server.on('upgrade', (_req, socket) => socket.end());
+    handler = (_req, res) => {
+      res.socket?.end(
+        'HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: x\r\n\r\n',
+      );
+    };
+    expect(await sendPublicWebhook(post(), KEY, { net: open, timeoutMs: 2_000 })).toEqual({
+      outcome: 'unreachable',
+    });
+  });
+
+  test('a connection closed without an answer is unreachable', async () => {
+    handler = (_req, res) => res.socket?.destroy();
+    expect(await sendPublicWebhook(post(), KEY, { net: open })).toEqual({
+      outcome: 'unreachable',
+    });
+  });
+
+  test('interim answers without end stop at the timeout', async () => {
+    let timer: NodeJS.Timeout | undefined;
+    handler = (_req, res) => {
+      timer = setInterval(() => res.writeContinue(), 10);
+      res.on('close', () => clearInterval(timer));
+    };
+    expect(await sendPublicWebhook(post(), KEY, { net: open, timeoutMs: 200 })).toEqual({
+      outcome: 'timeout',
+    });
+    clearInterval(timer);
+  });
+
   test('an answer without end is cut after 64 KiB, long before the timeout', async () => {
     let timer: NodeJS.Timeout | undefined;
     handler = (_req, res) => {

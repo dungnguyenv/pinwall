@@ -8,6 +8,7 @@ import * as m0005 from './0005_folders.ts';
 import * as m0006 from './0006_saved_shares.ts';
 import * as m0007 from './0007_artifact_action.ts';
 import * as m0008 from './0008_artifact_links.ts';
+import * as m0009 from './0009_project_webhooks.ts';
 
 /** A migration sees the schema as it was when it was written, not today's `Database`. */
 // biome-ignore lint/suspicious/noExplicitAny: same as Kysely's own `Migration` type.
@@ -34,4 +35,5 @@ export const migrations: Record<string, PinwallMigration> = {
   '0006_saved_shares': m0006,
   '0007_artifact_action': m0007,
   '0008_artifact_links': m0008,
+  '0009_project_webhooks': m0009,
 };

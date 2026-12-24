@@ -35,7 +35,7 @@ export const flatten = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Z
 
 /**
  * What an artifact's button does, on one line: whoever may edit the artifact wrote its label and
- * URL. A webhook is only named; where it goes is for the admin.
+ * URL. A webhook is only named; where it goes is for whoever added it.
  */
 export function describeAction(action: ExternalActionView): string {
   const label = flatten(action.label);

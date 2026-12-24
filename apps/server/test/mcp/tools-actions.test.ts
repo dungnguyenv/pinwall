@@ -2,6 +2,8 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { UserRow } from '../../src/db/schema.ts';
 import { parseExternalAction, parseExternalLinks } from '../../src/domain/external-action.ts';
+import { createProjectWebhook } from '../../src/domain/project-webhooks.ts';
+import { scopeForUser } from '../../src/domain/spaces.ts';
 import { restoreVersion } from '../../src/domain/versions.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
 import { t } from '../../src/lib/i18n.ts';
@@ -379,6 +381,25 @@ describe.each(dialects)('external actions over MCP, personal mode, on %s', (dial
     const unknown = await me.refused('set_external_action', { ...args, webhook: 'nope' });
     expect(text).toBe(unknown);
     await me.ok('set_external_action', { ...args, webhook: HOOK.name });
+  });
+
+  test("a webhook the project's owner added is listed by name and title, and can be set", async () => {
+    ctx.deps.config.projectWebhookHosts = ['*'];
+    const bob = (await createSignedInUser(ctx, { kind: 'oidc' })).user;
+    const { artifact } = await publishFiles(ctx, bob, { 'index.html': '<p>x</p>' });
+    const hook = await createProjectWebhook(
+      ctx.deps,
+      scopeForUser(ctx.deps, bob),
+      artifact.project_id,
+      { title: "Bob's agent", request: { url: HOOK.url, headers: HOOK.headers } },
+    );
+    const me = await agent(bob);
+    const project = await me.ok('get_project', { project_id: artifact.project_id });
+    expect(project).toContain(`- ${hook.name}: Bob's agent`);
+    expect(project).not.toMatch(SECRETS);
+    const args = { artifact_id: artifact.id, label: 'Go', webhook: hook.name };
+    expect(await me.ok('set_external_action', args)).not.toMatch(SECRETS);
+    expect(await storedAction(ctx, artifact.id)).toEqual({ label: 'Go', webhook: hook.name });
   });
 
   test('an editor may set it on their own artifact only, a viewer on none', async () => {

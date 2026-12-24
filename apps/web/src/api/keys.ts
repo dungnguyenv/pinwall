@@ -55,6 +55,8 @@ export const qk = {
   folders: (projectId: string) => ['folders', projectId] as const,
   /** The webhooks in scope for a project's artifacts, by name and title. */
   webhooks: (projectId: string) => ['webhooks', projectId] as const,
+  /** The webhooks a project's owner added, as the owner sees them. */
+  projectWebhooks: (projectId: string) => ['project-webhooks', projectId] as const,
   /** The people a project's owner let in, as the signed-in person sees them. */
   members: (projectId: string) => ['members', projectId] as const,
   /** The owner's passkeys, for Settings. */

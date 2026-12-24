@@ -33,6 +33,7 @@ import {
   referencedShas,
   type Seeded,
   seedInstallation,
+  seedProjectWebhooks,
 } from '../helpers/backup.ts';
 import { createTestContext, type TestContext } from '../helpers/context.ts';
 import { dialects, writeElsewhere } from '../helpers/db.ts';
@@ -96,6 +97,7 @@ describe.each(dialects)('backup on %s', (dialect) => {
 
   test('the archive is the manifest, one JSONL per table and every referenced blob', async () => {
     await seedInstallation(ctx);
+    await seedProjectWebhooks(ctx);
     const { buf, manifest } = await backupToBuffer(ctx.deps);
     const entries = await readArchive(buf);
     const entry = finder(entries);

@@ -15,6 +15,8 @@ export interface TransferResult {
   shareLinks: number;
   /** The target's memberships in the moved projects, which owning them replaces. */
   membershipsDropped: number;
+  /** The webhooks the source had added to the moved projects: they may hold the source's tokens. */
+  webhooksDropped: number;
   /** The new name of the source's default project, when the target already had one. */
   renamedDefault: string | null;
   /** The source's content grants on the moved artifacts (personal mode only). */
@@ -26,6 +28,7 @@ const NOTHING_MOVED: TransferResult = {
   artifacts: 0,
   shareLinks: 0,
   membershipsDropped: 0,
+  webhooksDropped: 0,
   renamedDefault: null,
   grantsEnded: 0,
 };
@@ -73,6 +76,7 @@ export async function findUserByRef(db: Db, ref: string): Promise<UserRow> {
  *   artifact row is locked, so writes, deletions and membership changes take turns with it there.
  * - `from`'s default becomes "Default (from <name>)" when `to` has one already.
  * - Members stay, but `to`'s own membership in a moved project goes: they own it now.
+ * - Webhooks added to a moved project go, so that `to` cannot use the tokens in them.
  * - `from`'s share links on the moved artifacts name `to` as their maker, so they keep opening.
  * - In personal mode, `from`'s grants on the moved artifacts end. Their live streams end at the
  *   next heartbeat, their upload URLs are refused at commit and Recent leaves the artifacts out:
@@ -120,6 +124,10 @@ export async function transferContent(
       .where('user_id', '=', to.id)
       .where('project_id', 'in', ids)
       .executeTakeFirst();
+    const webhooks = await trx
+      .deleteFrom('project_webhooks')
+      .where('project_id', 'in', ids)
+      .executeTakeFirst();
     const links = await trx
       .updateTable('share_links')
       .set({ created_by: to.id })
@@ -148,6 +156,7 @@ export async function transferContent(
       artifacts: Number(artifacts.n),
       shareLinks: Number(links.numUpdatedRows),
       membershipsDropped: Number(dropped.numDeletedRows),
+      webhooksDropped: Number(webhooks.numDeletedRows),
       renamedDefault,
       grantsEnded,
     };
@@ -161,6 +170,7 @@ export async function transferContent(
       artifacts: result.artifacts,
       share_links: result.shareLinks,
       memberships_dropped: result.membershipsDropped,
+      webhooks_dropped: result.webhooksDropped,
       renamed_default: result.renamedDefault,
       grants_ended: result.grantsEnded,
     },

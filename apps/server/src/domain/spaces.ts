@@ -280,7 +280,8 @@ export type SpaceAction =
   | 'revokeShareLink'
   | 'manageProject'
   | 'manageFolders'
-  | 'manageMembers';
+  | 'manageMembers'
+  | 'manageWebhooks';
 
 /** 'own': only on what the person published (an artifact or version) or made (a link). */
 type Allowed = 'yes' | 'own' | 'no';
@@ -298,6 +299,7 @@ const ALLOWED: Record<SpaceAction, Record<ProjectRole, Allowed>> = {
   // Folders only group: deleting one deletes no artifact (spec 2026-12-03 §4).
   manageFolders: { owner: 'yes', editor: 'yes', viewer: 'no' },
   manageMembers: { owner: 'yes', editor: 'no', viewer: 'no' },
+  manageWebhooks: { owner: 'yes', editor: 'no', viewer: 'no' },
 };
 
 /**

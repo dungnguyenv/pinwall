@@ -251,14 +251,15 @@ export async function toArtifactSummary(
 /**
  * The names of the webhooks usable now on each project that has a webhook action in `rows`, one
  * lookup per project however many artifacts it holds. Projects without a webhook action are left
- * out, and when no webhook is configured nothing is read.
+ * out, and when there can be no webhook nothing is read.
  */
 async function webhookNamesByProject(
   deps: AppDeps,
   rows: readonly ArtifactRow[],
 ): Promise<Map<string, ReadonlySet<string>>> {
   const names = new Map<string, ReadonlySet<string>>();
-  if (deps.config.webhooks.length === 0) return names;
+  const { webhooks, projectWebhookHosts } = deps.config;
+  if (webhooks.length === 0 && projectWebhookHosts.length === 0) return names;
   const projects = new Set(
     rows.flatMap((row) => {
       const action = parseExternalAction(row.external_action);

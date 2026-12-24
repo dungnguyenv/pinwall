@@ -20,7 +20,7 @@ type Dump = Awaited<ReturnType<typeof dumpLogical>>;
 
 /** The tables and columns a 1.4 installation could have written. */
 function asV14(dump: Dump): Partial<Dump> {
-  const { folders, saved_shares, ...rest } = dump;
+  const { folders, saved_shares, project_webhooks, ...rest } = dump;
   return {
     ...rest,
     artifacts: rest.artifacts.map((row) => {

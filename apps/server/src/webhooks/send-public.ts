@@ -92,6 +92,10 @@ export async function sendPublicWebhook(
       // Stays for the whole exchange: an error after the answer began must not be unhandled.
       outgoing.on('error', reject);
       outgoing.on('response', resolve);
+      // Not every end is an error: an answer of 101 closes the connection with neither of the
+      // above. The timeout, too, must not hang on what the request still emits.
+      outgoing.on('close', () => reject(new Error('The connection closed without an answer')));
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       outgoing.end(req.body);
     });
     status = res.statusCode;

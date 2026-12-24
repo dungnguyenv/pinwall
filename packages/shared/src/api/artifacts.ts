@@ -81,7 +81,7 @@ export type ExternalLinkAction = z.infer<typeof ExternalLinkAction>;
 export const ExternalLinks = z.array(ExternalLinkAction).max(EXTERNAL_LINKS_MAX);
 export type ExternalLinks = z.infer<typeof ExternalLinks>;
 
-/** A call to a webhook the admin configured, by name; the server never stores its URL here. */
+/** A call to a webhook, by name; the server never stores its URL here. */
 export const ExternalWebhookAction = z.strictObject({
   label: ExternalActionLabel,
   webhook: WebhookName,

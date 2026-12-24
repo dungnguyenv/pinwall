@@ -36,9 +36,12 @@ is no longer empty.
 What to know about the archive:
 
 - It holds the whole database: accounts, password hashes, passkeys, sessions, API and OAuth tokens
-  (as hashes), projects with their owners and members, the instance settings, artifacts, versions,
-  comments, share links, and every stored file. It is as sensitive as the database, so store and
+  (as hashes), projects with their owners and members, the webhooks owners added, the instance settings,
+  artifacts, versions, comments, share links, and every stored file. It is as sensitive as the database, so store and
   move it that way.
+- The [webhooks project owners added](webhooks.md#webhooks-project-owners-add) are encrypted with
+  `PINWALL_SECRET_KEY`, which is not in the archive. Restoring with another key leaves them out and
+  says how many: their owners add them again.
 - Deleting an artifact, a version or a comment removes it from the running installation and from its
   storage. It stays in every backup made before, and a restore of such a backup brings it back. When
   something secret was published, delete the older backups too.

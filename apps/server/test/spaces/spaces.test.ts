@@ -61,6 +61,7 @@ const RULES: Record<SpaceAction, [Rule, Rule, Rule]> = {
   // Folders spec §4: folders only group, so an editor may make, rename and delete them.
   manageFolders: ['yes', 'yes', 'no'],
   manageMembers: ['yes', 'no', 'no'],
+  manageWebhooks: ['yes', 'no', 'no'],
 };
 const ROLES: ProjectRole[] = ['owner', 'editor', 'viewer'];
 const ACTIONS = Object.keys(RULES) as SpaceAction[];

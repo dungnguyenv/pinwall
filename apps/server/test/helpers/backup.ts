@@ -15,7 +15,7 @@ import { createProject } from '../../src/domain/projects.ts';
 import { saveShare } from '../../src/domain/saved-shares.ts';
 import { createShareLink } from '../../src/domain/shares.ts';
 import type { FixedClock } from '../../src/lib/clock.ts';
-import { newId } from '../../src/lib/ids.ts';
+import { newId, newWebhookName } from '../../src/lib/ids.ts';
 import { type BackupHooks, createBackup } from '../../src/ops/backup/backup.ts';
 import {
   BACKUP_TABLES,
@@ -50,7 +50,32 @@ export interface Seeded {
 }
 
 /**
- * Fills a fresh installation so that every backed-up table has rows:
+ * Adds a webhook to every project. Apart from `seedInstallation`, since a restore onto another
+ * secret key leaves webhooks out, and the seed is what a restore must bring back whole.
+ */
+export async function seedProjectWebhooks({ deps }: TestContext): Promise<void> {
+  const now = deps.clock.now();
+  const projects = await deps.db.db.selectFrom('projects').select('id').execute();
+  await deps.db.db
+    .insertInto('project_webhooks')
+    .values(
+      projects.map(({ id }) => ({
+        name: newWebhookName(),
+        project_id: id,
+        title: 'Tác nhân',
+        method: 'POST',
+        host: 'agent.example.test',
+        sealed_request: 'v1.iv.ct.tag',
+        created_by: null,
+        created_at: now,
+        updated_at: now,
+      })),
+    )
+    .execute();
+}
+
+/**
+ * Fills a fresh installation so that every backed-up table but `project_webhooks` has rows:
  * - the owner, with a password and a passkey, and an API token;
  * - an MCP client signed in through OAuth (client, grant, tokens);
  * - the instance setting `visibility.last`;

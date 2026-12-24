@@ -20,8 +20,9 @@ import { IDP_REFRESH_TOKEN_PURPOSE, openRefreshToken } from '../../src/auth/oidc
 import { searchQuery } from '../../src/db/dialect.ts';
 import type { UserRow } from '../../src/db/schema.ts';
 import { BACKUP_LEASE } from '../../src/domain/blobs.ts';
+import { createProjectWebhook, listProjectWebhooks } from '../../src/domain/project-webhooks.ts';
 import { ensureDefaultProject } from '../../src/domain/projects.ts';
-import { SYSTEM_SCOPE } from '../../src/domain/spaces.ts';
+import { SYSTEM_SCOPE, scopeForUser } from '../../src/domain/spaces.ts';
 import { FixedClock } from '../../src/lib/clock.ts';
 import { deriveKey, encryptString } from '../../src/lib/crypto.ts';
 import { t } from '../../src/lib/i18n.ts';
@@ -451,6 +452,46 @@ describe('restore', () => {
         expect(kept.idp_refresh_token).toBe(sealed);
         expect(kept.idp_checked_at).toBe(sso.user.idp_checked_at);
         expect(openRefreshToken(same.deps, sealed)).toBe('rt');
+      },
+      RESTORE_TIMEOUT_MS,
+    );
+
+    test(
+      "project webhooks come back as they were, or stay out when the secret key is another's",
+      async () => {
+        const key = randomBytes(32).toString('hex');
+        const on = { PINWALL_VISIBILITY: 'personal', PINWALL_PROJECT_WEBHOOK_HOSTS: '*' };
+        const origin = await storageContext('sqlite+local', { ...on, PINWALL_SECRET_KEY: key });
+        onTestFinished(() => origin.close());
+        const { user } = await createSignedInUser(origin);
+        const { artifact } = await publishFiles(origin, user, { 'index.html': '<p>x</p>' });
+        const webhook = await createProjectWebhook(
+          origin.deps,
+          scopeForUser(origin.deps, user),
+          artifact.project_id,
+          { title: 'Agent', request: { url: 'https://agent.example.test/s3cr3t' } },
+        );
+        const { buf } = await backupToBuffer(origin.deps);
+        expect(buf.toString('latin1')).not.toContain('s3cr3t');
+
+        const same = await storageContext(combo, { ...on, PINWALL_SECRET_KEY: key });
+        onTestFinished(() => same.close());
+        expect((await restoreBackup(same.deps, Readable.from(buf))).warnings).toEqual([]);
+        expect((await dumpLogical(same.deps)).project_webhooks).toEqual(
+          (await dumpLogical(origin.deps)).project_webhooks,
+        );
+        const scope = scopeForUser(same.deps, user);
+        expect(await listProjectWebhooks(same.deps, scope, artifact.project_id)).toEqual([webhook]);
+
+        const other = await storageContext(combo, {
+          ...on,
+          PINWALL_SECRET_KEY: randomBytes(32).toString('hex'),
+        });
+        onTestFinished(() => other.close());
+        expect((await restoreBackup(other.deps, Readable.from(buf))).warnings).toEqual([
+          t('restore.webhooksDropped', { count: 1 }),
+        ]);
+        expect((await dumpLogical(other.deps)).project_webhooks).toEqual([]);
       },
       RESTORE_TIMEOUT_MS,
     );

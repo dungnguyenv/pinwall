@@ -8,6 +8,7 @@ who run one want [Running an open instance](open-instance.md).
 - [Your space](#your-space)
 - [Shared with me](#shared-with-me)
 - [Project members](#project-members)
+- [Webhooks of your own](#webhooks-of-your-own)
 - [Projects for everyone](#projects-for-everyone)
 - [Sharing outside Pinwall](#sharing-outside-pinwall)
 - [Usage and limits](#usage-and-limits)
@@ -134,6 +135,23 @@ When someone is removed, or leaves, it takes effect at once:
 
 When the owner changes an editor to a viewer, the share links that person made in the project are
 revoked as well, because viewers cannot make them. Nothing else of theirs changes.
+
+## Webhooks of your own
+
+Where the operator allows it (`PINWALL_PROJECT_WEBHOOK_HOSTS`), an owner can add webhooks to a
+project, so that a button on its artifacts sends a request to a service of theirs, such as an agent:
+open the project's menu and choose **Webhooks…**. The entry is not there when the operator has not
+allowed it.
+
+- **Only the owner** sees this list, adds, changes and removes webhooks. A project can have 10.
+- **Editors** can put one on an artifact, by its title, and **everyone who may open the artifact**
+  can press the button, people the project is visible to included. Add only a webhook that all of
+  them may start.
+- **The URL, headers and body are never shown again,** to you either. To change one, replace the
+  whole request.
+- **They stay with you.** When the project moves to another account, its webhooks are deleted.
+
+What the request holds and how to write the receiver is in [Webhook actions](webhooks.md).
 
 ## Projects for everyone
 
