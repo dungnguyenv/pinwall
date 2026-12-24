@@ -216,6 +216,7 @@ describe.each(dialects)('/me, whoami and the public config on %s', (dialect) => 
             t('mcp.notes.relativeLinks'),
             t('mcp.notes.selfContained'),
             t('mcp.notes.opaqueOrigin'),
+            t('mcp.notes.personalStorage'),
           ].map((note) => `- ${note}`),
         ].join('\n'),
       );
