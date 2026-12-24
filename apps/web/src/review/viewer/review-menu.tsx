@@ -11,6 +11,7 @@ import {
   Lock,
   Maximize,
   RotateCcw,
+  SlidersHorizontal,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ import {
   MenuTrigger,
   toast,
 } from '../../ui/index.ts';
+import { DefaultOpenDialog } from './default-open-dialog.tsx';
 import { DeleteArtifactDialog, DeleteVersionDialog } from './delete-dialogs.tsx';
 import { ExternalActionDialog } from './external-action-dialog.tsx';
 import { keysOf } from './shortcuts.ts';
@@ -97,6 +99,7 @@ export function ReviewMenu(p: ReviewMenuProps) {
   const [deletingArtifact, setDeletingArtifact] = useState(false);
   const [moving, setMoving] = useState(false);
   const [editingAction, setEditingAction] = useState(false);
+  const [editingDefaultOpen, setEditingDefaultOpen] = useState(false);
 
   // Raw and review links name the version in the address, or the latest one when following.
   const pinned = p.follow ? null : shown;
@@ -108,6 +111,7 @@ export function ReviewMenu(p: ReviewMenuProps) {
   // Standalone mode always runs the current HTML version, so hide it on non-HTML and older versions.
   const showStandalone =
     artifact.kind === 'html' && shown !== null && current !== null && shown === current.number;
+  const showDefaultOpen = showStandalone && me != null;
   const mayRestore =
     rights.publish && shown !== null && current !== null && shown !== current.number;
   const mayDelete = rights.deleteArtifact;
@@ -185,6 +189,11 @@ export function ReviewMenu(p: ReviewMenuProps) {
           <MenuItem icon={<Keyboard />} shortcut={keysOf('shortcuts')} onSelect={p.onShortcuts}>
             {t('web.shortcuts.title')}
           </MenuItem>
+          {showDefaultOpen ? (
+            <MenuItem icon={<SlidersHorizontal />} onSelect={() => setEditingDefaultOpen(true)}>
+              {t('web.review.defaultOpen.item')}
+            </MenuItem>
+          ) : null}
           {p.onPersonalStorage ? (
             <MenuItem icon={<Database />} onSelect={p.onPersonalStorage}>
               {t('web.personalStorage.menuItem')}
@@ -249,12 +258,21 @@ export function ReviewMenu(p: ReviewMenuProps) {
           onOpenChange={(open) => setDeletingVersion((now) => (now ? { ...now, open } : now))}
         />
       ) : null}
+      {showDefaultOpen ? (
+        <DefaultOpenDialog
+          artifact={artifact}
+          userId={me.id}
+          open={editingDefaultOpen}
+          onOpenChange={setEditingDefaultOpen}
+        />
+      ) : null}
       {mayMove ? <MoveDialog artifact={artifact} open={moving} onOpenChange={setMoving} /> : null}
       {mayDelete ? (
         <DeleteArtifactDialog
           artifact={artifact}
           open={deletingArtifact}
           onOpenChange={setDeletingArtifact}
+          onDeleted={() => goTo(`/projects/${encodeURIComponent(artifact.project_id)}`)}
         />
       ) : null}
     </>

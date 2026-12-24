@@ -166,11 +166,15 @@ export function listRecent(limit: number): Promise<ArtifactList> {
   return api('/artifacts/recent', { query: { limit }, schema: ArtifactList });
 }
 
-/** The sidebar's projects: the first 200, active or archived. */
-export function useProjects(archived: boolean): UseQueryResult<ProjectList, ApiError> {
+/** The sidebar's projects: the first 200, active or archived; with `enabled: false` it is not read. */
+export function useProjects(
+  archived: boolean,
+  o: { enabled?: boolean } = {},
+): UseQueryResult<ProjectList, ApiError> {
   return useQuery<ProjectList, ApiError>({
     queryKey: qk.projects(archived),
     queryFn: () => listProjects({ archived, limit: SIDEBAR_PROJECTS }),
+    enabled: o.enabled,
   });
 }
 

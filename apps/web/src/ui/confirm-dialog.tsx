@@ -21,6 +21,7 @@ export function ConfirmDialog({
   confirmDisabled = false,
   onConfirm,
   errorMessage,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -36,6 +37,8 @@ export function ConfirmDialog({
   onConfirm(): Promise<unknown> | void;
   /** Turns a rejection into text. Defaults to the error's message. */
   errorMessage?(error: unknown): string;
+  /** Runs as the dialog closes, before focus returns to the previous element. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const returnFocus = useReturnFocus();
@@ -83,7 +86,11 @@ export function ConfirmDialog({
         <AlertDialog.Overlay className={OVERLAY_CLASS}>
           <AlertDialog.Content
             className={panelClass('sm')}
-            {...returnFocus}
+            onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+            onCloseAutoFocus={(event) => {
+              onCloseAutoFocus?.(event);
+              returnFocus.onCloseAutoFocus(event);
+            }}
             onEscapeKeyDown={(event) => {
               if (busy) event.preventDefault();
             }}

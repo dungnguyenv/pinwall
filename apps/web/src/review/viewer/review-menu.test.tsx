@@ -209,6 +209,7 @@ test('a member who is not the publisher viewing the current version gets no vers
     'Copy raw link',
     'Full screen',
     'Keyboard shortcuts',
+    'Default open mode…',
     'Move…',
     'Edit tags…',
     'Configure external action…',
@@ -568,4 +569,59 @@ test('Open standalone shows only for the current HTML version, with no publish o
   await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
   menu = await openMenu(mdView.user);
   expect(within(menu).queryByRole('menuitem', { name: 'Open standalone' })).not.toBeInTheDocument();
+  expect(
+    within(menu).queryByRole('menuitem', { name: 'Default open mode…' }),
+  ).not.toBeInTheDocument();
+});
+
+test('Default open mode setting shows only for current HTML artifacts and persists per user and artifact', async () => {
+  const unapprovedViewer = fx.me({
+    id: 'usr_3',
+    name: 'Nora',
+    role: 'member',
+    can_create_share_links: false,
+  });
+  serveReview();
+  const { user, router } = renderRoute('/a/art_1', { me: unapprovedViewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  // Open dialog and cancel without changing the stored preference.
+  let menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  let dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  expect(within(dialog).getByRole('radio', { name: /^Review/ })).toBeChecked();
+  await user.click(within(dialog).getByRole('radio', { name: /^Standalone/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), TIMEOUT);
+  expect(localStorage.getItem('pinwall:artifact-open-mode:usr_3:art_1')).toBeNull();
+
+  // Save Standalone and confirm persistence and toast feedback.
+  menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  await user.click(within(dialog).getByRole('radio', { name: /^Standalone/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), TIMEOUT);
+  expect(localStorage.getItem('pinwall:artifact-open-mode:usr_3:art_1')).toBe('standalone');
+  expect(
+    await screen.findByText('“Pricing” now opens standalone in this browser.', {}, TIMEOUT),
+  ).toBeInTheDocument();
+
+  // Reopening reflects the saved value and allows switching back to Review.
+  menu = await openMenu(user);
+  await user.click(within(menu).getByRole('menuitem', { name: 'Default open mode…' }));
+  dialog = await screen.findByRole('dialog', { name: 'Default open mode' }, TIMEOUT);
+  expect(within(dialog).getByRole('radio', { name: /^Standalone/ })).toBeChecked();
+  await user.click(within(dialog).getByRole('radio', { name: /^Review/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), TIMEOUT);
+  expect(localStorage.getItem('pinwall:artifact-open-mode:usr_3:art_1')).toBe('review');
+
+  // Historical version hides the setting.
+  await act(() => router.navigate('/a/art_1/v/2'));
+  await screen.findByTitle('Pricing, v2', {}, TIMEOUT);
+  menu = await openMenu(user);
+  expect(
+    within(menu).queryByRole('menuitem', { name: 'Default open mode…' }),
+  ).not.toBeInTheDocument();
 });

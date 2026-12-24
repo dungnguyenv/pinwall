@@ -77,10 +77,12 @@ export function EditTagsDialog({
   artifact,
   open,
   onOpenChange,
+  onCloseAutoFocus,
 }: {
   artifact: ArtifactSummary;
   open: boolean;
   onOpenChange(open: boolean): void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const formId = useId();
@@ -247,6 +249,7 @@ export function EditTagsDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('web.tags.editTitle')}
       description={t('web.tags.editDescription', { name: artifact.name })}
       size="sm"

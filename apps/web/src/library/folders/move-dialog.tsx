@@ -68,16 +68,18 @@ export function MoveDialog({
   artifact,
   open,
   onOpenChange,
+  onCloseAutoFocus,
 }: {
   artifact: ArtifactSummary;
   open: boolean;
   onOpenChange(open: boolean): void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const formId = useId();
   const groupName = useId();
-  const project = useProject(artifact.project_id);
-  const projects = useProjects(false);
+  const project = useProject(artifact.project_id, { enabled: open });
+  const projects = useProjects(false, { enabled: open });
   const targets = project.data ? moveTargets(project.data, projects.data?.items ?? []) : [];
   const [targetId, setTargetId] = useState(artifact.project_id);
   const target = targets.find((p) => p.id === targetId) ?? project.data;
@@ -194,6 +196,7 @@ export function MoveDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('web.move.title')}
       description={
         project.data === undefined
