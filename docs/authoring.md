@@ -116,11 +116,15 @@ When a signed-in person opens the **current version** of that HTML artifact in P
 viewer or standalone view (**More actions → Open standalone**, at `/a/<artifactId>/run`), Pinwall
 injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while keeping the
 iframe sandbox and CSP intact (never `allow-same-origin`). Both views read and write the same
-per-user progress and share consent for the current version. On raw links (`/raw`), share links,
-and offline copies, Pinwall does not inject the SDK so `window.pinwall` is `undefined`. On
-historical versions and comparisons, `window.pinwall?.storage?.isAvailable()` is `false` and calls
-reject with `PinwallStorageError` (`code: "unavailable"`). Always guard with
-`window.pinwall?.storage?.isAvailable()` before calling it.
+per-user progress and share consent for the current version. Personal storage is supported only in
+those two signed-in views of the current HTML version. On raw links (`/raw`), share links, and
+offline copies, Pinwall does not inject the SDK, so `window.pinwall` is `undefined`. On historical
+versions, `window.pinwall?.storage?.isAvailable()` returns `false` and requests reject with
+`PinwallStorageError` (`unavailable`). Comparison views do not support personal storage, and even
+when `isAvailable()` returns `true` on the current-version side, saving is not available and
+requests can reject or time out. Always check `window.pinwall?.storage?.isAvailable()` with optional
+chaining, handle rejected or timed-out requests, and keep state working in memory when storage is
+unavailable.
 
 - **Scope and lifecycle:** keys are isolated per signed-in user and per artifact. Saved data
   persists across versions and devices, survives deleting older versions, and is deleted when the
