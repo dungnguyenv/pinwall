@@ -14,6 +14,14 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ### Added
 
+- **Library item action menu and per-artifact default open mode.** Every artifact card and row in
+  All artifacts, projects, folders, and search results now offers a compact three-dot menu with up
+  to five actions based on your permissions: **Open standalone** (new tab for current HTML
+  artifacts), **Copy review link**, **Move…**, **Edit tags…**, and **Delete artifact…** (with
+  confirmation, staying on the current list and filters). On the review page of a current HTML
+  artifact, **More actions → Default open mode…** lets each signed-in user choose per artifact in
+  that browser whether clicking it in the library opens **Review** (default) or **Standalone**
+  (`/a/:artifactId/run`), swapping the library menu's first item to **Open in review**.
 - **Historical version cleanup in the web app and over MCP.** Open **Manage versions…** from the
   review page's version menu to select and delete one or more older versions directly without
   opening them first, with a confirmation preview showing the exact versions, storage impact,

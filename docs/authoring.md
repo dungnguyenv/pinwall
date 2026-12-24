@@ -113,7 +113,8 @@ per-user state in Pinwall can opt in by adding a meta tag in `<head>`:
 ```
 
 When a signed-in person opens the **current version** of that HTML artifact in Pinwall's review
-viewer or standalone view (**More actions → Open standalone**, at `/a/<artifactId>/run`), Pinwall
+viewer or standalone view (**More actions → Open standalone**, from the library item menu, or as
+that browser's default via **More actions → Default open mode…**, at `/a/<artifactId>/run`), Pinwall
 injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while keeping the
 iframe sandbox and CSP intact (never `allow-same-origin`). Both views read and write the same
 per-user progress and share consent for the current version. Personal storage is supported only in
