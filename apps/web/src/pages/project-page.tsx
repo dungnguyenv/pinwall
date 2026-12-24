@@ -363,6 +363,7 @@ function ProjectView({ projectId }: { projectId: string }) {
         query={artifacts}
         view={view}
         label={listLabel}
+        project={p}
         // With a tag the list mixes folders, so each artifact says where it sits.
         projectNames={tag === null ? undefined : projectNames}
         // A tag nothing carries offers the way back. A project with folders only says nothing

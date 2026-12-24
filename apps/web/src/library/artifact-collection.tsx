@@ -1,11 +1,18 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../api/client.ts';
-import type { ArtifactSummary } from '../api/dto.ts';
-import type { useArtifacts } from '../api/library.ts';
+import type { ArtifactSummary, Project } from '../api/dto.ts';
+import { type useArtifacts, useProjects } from '../api/library.ts';
+import { useMe } from '../api/session.ts';
+import { NO_RIGHTS, type Rights, rightsFor, standingOf, useVisibility } from '../api/spaces.ts';
 import { Button, ErrorState, LoadingRegion, Skeleton } from '../ui/index.ts';
+import { ArtifactActions, type LibraryArtifactDialog } from './artifact-actions.tsx';
 import { ArtifactCard } from './artifact-card.tsx';
 import { ArtifactRow } from './artifact-row.tsx';
+import { DeleteArtifactDialog } from './delete-artifact-dialog.tsx';
+import { MoveDialog } from './folders/move-dialog.tsx';
+import { artifactPrimaryPath, resolveArtifactOpenMode, useOpenModeSync } from './open-mode.ts';
+import { EditTagsDialog } from './tags/edit-tags-dialog.tsx';
 import type { LibraryView } from './view-toggle.tsx';
 
 const SKELETONS = 6;
@@ -71,6 +78,10 @@ export function isEmptyCollection(query: ReturnType<typeof useArtifacts>): boole
  * grid or the list and a "Load more" button while pages remain. A failed later
  * page keeps what is shown and says why under it. Each artifact says where it
  * sits when `projectNames` is given.
+ *
+ * Action menus, rights resolution, open-mode preferences and dialogs are owned
+ * here so every library view (All artifacts, project, folder, search) shares
+ * identical behavior with zero per-card queries or per-card global listeners.
  */
 export function ArtifactCollection({
   query,
@@ -78,14 +89,38 @@ export function ArtifactCollection({
   label,
   empty,
   projectNames,
+  project,
 }: {
   query: ReturnType<typeof useArtifacts>;
   view: LibraryView;
   label: string;
   empty: ReactNode;
   projectNames?: Map<string, string>;
+  /** Passed on single-project and folder pages (including archived projects) to avoid extra project reads. */
+  project?: Project;
 }) {
   const { t } = useTranslation();
+  const me = useMe().data;
+  const visibility = useVisibility();
+  const personal = visibility === 'personal';
+  // Reuse the active projects list (already fetched by the shell/pages) to resolve roles in
+  // personal mode without issuing a per-card `useProject` query.
+  const activeProjects = useProjects(false, { enabled: personal && project === undefined });
+  const projectsById = useMemo(
+    () => new Map((activeProjects.data?.items ?? []).map((item) => [item.id, item])),
+    [activeProjects.data],
+  );
+  // Single subscription for the whole list so changing open mode in another tab updates links.
+  useOpenModeSync();
+
+  // Keep the last opened dialog mounted with `open: false` after close so Radix runs
+  // `onCloseAutoFocus` and restores focus to the card/row menu trigger.
+  const [dialog, setDialog] = useState<{
+    kind: LibraryArtifactDialog;
+    artifact: ArtifactSummary;
+    open: boolean;
+    returnTo: HTMLButtonElement | null;
+  } | null>(null);
 
   if (query.data === undefined) {
     if (query.isError) {
@@ -99,29 +134,91 @@ export function ArtifactCollection({
   const items = uniqueItems(query.data.pages);
   if (items.length === 0) return <>{empty}</>;
 
+  const rightsForItem = (artifact: ArtifactSummary): Rights | null => {
+    if (!me) return NO_RIGHTS;
+    if (!personal) {
+      return rightsFor(
+        me,
+        { created_by: artifact.created_by, can_manage: artifact.can_manage },
+        'team',
+      );
+    }
+    const knownProject =
+      project?.id === artifact.project_id ? project : projectsById.get(artifact.project_id);
+    if (knownProject === undefined) return null;
+    return rightsFor(
+      me,
+      { created_by: artifact.created_by, can_manage: artifact.can_manage },
+      standingOf('personal', knownProject),
+    );
+  };
+
+  const openDialog = (
+    artifact: ArtifactSummary,
+    kind: LibraryArtifactDialog,
+    returnTo: HTMLButtonElement | null,
+  ) => setDialog({ kind, artifact, open: true, returnTo });
+  const onDialogOpenChange = (open: boolean) => setDialog((now) => (now ? { ...now, open } : null));
+  const onDialogCloseAutoFocus = (event: Event) => {
+    const target = dialog?.returnTo;
+    // Skip restoring focus if the action removed this card/row from the list (e.g. delete or move).
+    if (target?.isConnected) {
+      event.preventDefault();
+      target.focus({ preventScroll: true });
+    }
+  };
+
+  const surface = view === 'grid' ? 'card' : 'row';
+
   return (
     <div className="flex flex-col gap-6">
       {view === 'grid' ? (
         <ul aria-label={label} className={GRID}>
-          {items.map((artifact) => (
-            <li key={artifact.id} className="min-w-0">
-              <ArtifactCard
-                artifact={artifact}
-                projectName={projectNames?.get(artifact.project_id)}
-              />
-            </li>
-          ))}
+          {items.map((artifact) => {
+            const openMode = resolveArtifactOpenMode(me?.id, artifact);
+            return (
+              <li key={artifact.id} className="min-w-0">
+                <ArtifactCard
+                  artifact={artifact}
+                  projectName={projectNames?.get(artifact.project_id)}
+                  href={artifactPrimaryPath(artifact, openMode)}
+                  menu={
+                    <ArtifactActions
+                      artifact={artifact}
+                      openMode={openMode}
+                      rights={rightsForItem(artifact)}
+                      onDialog={(kind, trigger) => openDialog(artifact, kind, trigger)}
+                      surface={surface}
+                    />
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <ul aria-label={label} className="-mx-2 flex flex-col gap-0.5">
-          {items.map((artifact) => (
-            <li key={artifact.id} className="min-w-0">
-              <ArtifactRow
-                artifact={artifact}
-                projectName={projectNames?.get(artifact.project_id)}
-              />
-            </li>
-          ))}
+          {items.map((artifact) => {
+            const openMode = resolveArtifactOpenMode(me?.id, artifact);
+            return (
+              <li key={artifact.id} className="min-w-0">
+                <ArtifactRow
+                  artifact={artifact}
+                  projectName={projectNames?.get(artifact.project_id)}
+                  href={artifactPrimaryPath(artifact, openMode)}
+                  menu={
+                    <ArtifactActions
+                      artifact={artifact}
+                      openMode={openMode}
+                      rights={rightsForItem(artifact)}
+                      onDialog={(kind, trigger) => openDialog(artifact, kind, trigger)}
+                      surface={surface}
+                    />
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
       {query.isFetchNextPageError ? (
@@ -139,6 +236,30 @@ export function ArtifactCollection({
             {t('web.library.loadMore')}
           </Button>
         </div>
+      ) : null}
+      {dialog?.kind === 'move' ? (
+        <MoveDialog
+          artifact={dialog.artifact}
+          open={dialog.open}
+          onOpenChange={onDialogOpenChange}
+          onCloseAutoFocus={onDialogCloseAutoFocus}
+        />
+      ) : null}
+      {dialog?.kind === 'tags' ? (
+        <EditTagsDialog
+          artifact={dialog.artifact}
+          open={dialog.open}
+          onOpenChange={onDialogOpenChange}
+          onCloseAutoFocus={onDialogCloseAutoFocus}
+        />
+      ) : null}
+      {dialog?.kind === 'delete' ? (
+        <DeleteArtifactDialog
+          artifact={dialog.artifact}
+          open={dialog.open}
+          onOpenChange={onDialogOpenChange}
+          onCloseAutoFocus={onDialogCloseAutoFocus}
+        />
       ) : null}
     </div>
   );

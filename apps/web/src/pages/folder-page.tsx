@@ -174,6 +174,7 @@ function FolderView({ projectId, folderId }: { projectId: string; folderId: stri
         query={artifacts}
         view={view}
         label={listLabel}
+        project={p}
         empty={
           tag !== null ? (
             <TagEmptyState tag={tag} onClear={() => setTag(null)} />
