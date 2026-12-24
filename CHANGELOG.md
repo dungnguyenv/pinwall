@@ -21,7 +21,7 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   read-only preview (by explicit `versions` or `keep_recent`, paginated by surviving versions) and
   `prune_versions` executes the confirmed batch atomically, refusing if anything changed since the
   preview. Current versions and follow-latest share links are never deleted.
-- **Standalone view for HTML artifacts (`/a/:artifactId/run`).** Open **Open standalone** from the
+- **Standalone view for HTML artifacts (`/a/:artifactId/run`).** Choose **Open standalone** from the
   review menu on the current version of any HTML artifact to run it in a new tab at a stable,
   bookmarkable address with no Pinwall header, sidebar, comments, pins, or review chrome. It keeps
   the same sandbox, CSP, and login requirement as the review viewer, follows the current version,

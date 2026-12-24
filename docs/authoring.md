@@ -117,8 +117,10 @@ viewer or standalone view (**More actions → Open standalone**, at `/a/<artifac
 injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while keeping the
 iframe sandbox and CSP intact (never `allow-same-origin`). Both views read and write the same
 per-user progress and share consent for the current version. On raw links (`/raw`), share links,
-historical versions, comparisons or offline copies, `window.pinwall?.storage?.isAvailable()` is
-false and calls reject with `PinwallStorageError` (`code: "unavailable"`).
+and offline copies, Pinwall does not inject the SDK so `window.pinwall` is `undefined`. On
+historical versions and comparisons, `window.pinwall?.storage?.isAvailable()` is `false` and calls
+reject with `PinwallStorageError` (`code: "unavailable"`). Always guard with
+`window.pinwall?.storage?.isAvailable()` before calling it.
 
 - **Scope and lifecycle:** keys are isolated per signed-in user and per artifact. Saved data
   persists across versions and devices, survives deleting older versions, and is deleted when the
