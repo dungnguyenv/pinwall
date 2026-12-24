@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { ArtifactSummary } from '../api/dto.ts';
-import { reviewPath } from '../api/versions.ts';
 import { ArtifactMeta, ArtifactPlace, ArtifactSignals } from './artifact-meta.tsx';
 import { ArtifactThumb } from './artifact-thumb.tsx';
 import { TagChips } from './tags/tag-chips.tsx';
@@ -11,21 +10,21 @@ import { TagChips } from './tags/tag-chips.tsx';
  * signals sit at the end of the row on wide screens and under the name on
  * phones. `projectName` is given where artifacts of several projects or folders mix. As
  * on a card, the link's name is everything the row shows, the artifact's name
- * first (WCAG 2.5.3, Label in Name). When `menu` is given, it sits vertically
- * centered on the right as a sibling outside the link.
+ * first (WCAG 2.5.3, Label in Name). `menu` sits vertically centered on the
+ * right as a sibling outside the link.
  */
 export function ArtifactRow({
   artifact,
   projectName,
-  href = reviewPath(artifact.id),
+  href,
   menu,
 }: {
   artifact: ArtifactSummary;
   projectName?: string;
-  /** Primary click destination; defaults to the latest review URL. */
-  href?: string;
+  /** Primary click destination. */
+  href: string;
   /** Action menu centered on the right edge of the row, outside the row link. */
-  menu?: ReactNode;
+  menu: ReactNode;
 }) {
   return (
     <div className="group flex items-center gap-1 rounded-lg transition-colors hover:bg-surface-muted">
@@ -48,7 +47,7 @@ export function ArtifactRow({
           className="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1"
         />
       </Link>
-      {menu ? <div className="shrink-0 pr-1.5">{menu}</div> : null}
+      <div className="shrink-0 pr-1.5 empty:hidden">{menu}</div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { ArtifactSummary } from '../api/dto.ts';
-import { reviewPath } from '../api/versions.ts';
 import { cn } from '../ui/index.ts';
 import { ArtifactMeta, ArtifactPlace, ArtifactSignals } from './artifact-meta.tsx';
 import { ArtifactThumb } from './artifact-thumb.tsx';
@@ -11,23 +10,23 @@ import { TagChips } from './tags/tag-chips.tsx';
  * One artifact in the grid: its picture, then where it sits when `projectName`
  * is given, its name, what changed when, and its first tags.
  * The card body is a single link whose name is everything it shows, the
- * artifact's name first (WCAG 2.5.3, Label in Name). When `menu` is given, it
- * sits beside the title in a separate sibling layer so interactive elements are
- * never nested and clicking the menu cannot navigate the card.
+ * artifact's name first (WCAG 2.5.3, Label in Name). `menu` sits beside the
+ * title in a separate sibling layer so interactive elements are never nested
+ * and clicking the menu cannot navigate the card.
  */
 export function ArtifactCard({
   artifact,
   projectName,
-  href = reviewPath(artifact.id),
+  href,
   menu,
 }: {
   artifact: ArtifactSummary;
   /** Given where artifacts of several projects or folders mix. */
   projectName?: string;
-  /** Primary click destination; defaults to the latest review URL. */
-  href?: string;
+  /** Primary click destination. */
+  href: string;
   /** Action menu positioned on the right of the title row, outside the card link. */
-  menu?: ReactNode;
+  menu: ReactNode;
 }) {
   return (
     <div className="group relative grid h-full grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-border bg-surface shadow-card transition-[border-color,box-shadow] duration-(--duration-base) hover:border-border-strong/45 hover:shadow-popover">

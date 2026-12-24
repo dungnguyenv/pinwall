@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { HttpResponse } from 'msw';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ArtifactSummary } from '../api/dto.ts';
+import { reviewPath } from '../api/versions.ts';
 import i18n from '../i18n.ts';
 import { fx } from '../test/fixtures.ts';
 import { artifactLink, hoursAgo, serveArtifacts, serveSidebar } from '../test/library.ts';
@@ -24,7 +25,7 @@ function renderCards(artifacts: ArtifactSummary[]) {
           <ul>
             {artifacts.map((artifact) => (
               <li key={artifact.id}>
-                <ArtifactCard artifact={artifact} />
+                <ArtifactCard artifact={artifact} href={reviewPath(artifact.id)} menu={null} />
               </li>
             ))}
           </ul>

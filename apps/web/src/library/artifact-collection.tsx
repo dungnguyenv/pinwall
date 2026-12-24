@@ -168,59 +168,34 @@ export function ArtifactCollection({
     }
   };
 
+  const Item = view === 'grid' ? ArtifactCard : ArtifactRow;
   const surface = view === 'grid' ? 'card' : 'row';
 
   return (
     <div className="flex flex-col gap-6">
-      {view === 'grid' ? (
-        <ul aria-label={label} className={GRID}>
-          {items.map((artifact) => {
-            const openMode = resolveArtifactOpenMode(me?.id, artifact);
-            return (
-              <li key={artifact.id} className="min-w-0">
-                <ArtifactCard
-                  artifact={artifact}
-                  projectName={projectNames?.get(artifact.project_id)}
-                  href={artifactPrimaryPath(artifact, openMode)}
-                  menu={
-                    <ArtifactActions
-                      artifact={artifact}
-                      openMode={openMode}
-                      rights={rightsForItem(artifact)}
-                      onDialog={(kind, trigger) => openDialog(artifact, kind, trigger)}
-                      surface={surface}
-                    />
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <ul aria-label={label} className="-mx-2 flex flex-col gap-0.5">
-          {items.map((artifact) => {
-            const openMode = resolveArtifactOpenMode(me?.id, artifact);
-            return (
-              <li key={artifact.id} className="min-w-0">
-                <ArtifactRow
-                  artifact={artifact}
-                  projectName={projectNames?.get(artifact.project_id)}
-                  href={artifactPrimaryPath(artifact, openMode)}
-                  menu={
-                    <ArtifactActions
-                      artifact={artifact}
-                      openMode={openMode}
-                      rights={rightsForItem(artifact)}
-                      onDialog={(kind, trigger) => openDialog(artifact, kind, trigger)}
-                      surface={surface}
-                    />
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul aria-label={label} className={view === 'grid' ? GRID : '-mx-2 flex flex-col gap-0.5'}>
+        {items.map((artifact) => {
+          const openMode = resolveArtifactOpenMode(me?.id, artifact);
+          return (
+            <li key={artifact.id} className="min-w-0">
+              <Item
+                artifact={artifact}
+                projectName={projectNames?.get(artifact.project_id)}
+                href={artifactPrimaryPath(artifact, openMode)}
+                menu={
+                  <ArtifactActions
+                    artifact={artifact}
+                    openMode={openMode}
+                    rights={rightsForItem(artifact)}
+                    onDialog={(kind, trigger) => openDialog(artifact, kind, trigger)}
+                    surface={surface}
+                  />
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
       {query.isFetchNextPageError ? (
         <p role="alert" className="text-center text-danger text-sm">
           {errorMessage(query.error, t)}
