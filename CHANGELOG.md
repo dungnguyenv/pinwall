@@ -21,14 +21,21 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   read-only preview (by explicit `versions` or `keep_recent`, paginated by surviving versions) and
   `prune_versions` executes the confirmed batch atomically, refusing if anything changed since the
   preview. Current versions and follow-latest share links are never deleted.
+- **Standalone view for HTML artifacts (`/a/:artifactId/run`).** Open **Open standalone** from the
+  review menu on the current version of any HTML artifact to run it in a new tab at a stable,
+  bookmarkable address with no Pinwall header, sidebar, comments, pins, or review chrome. It keeps
+  the same sandbox, CSP, and login requirement as the review viewer, follows the current version,
+  and shares the same per-user personal storage (`window.pinwall.storage`) and per-version consent
+  state. Raw links (`/raw`), share links, historical versions, and comparisons remain unchanged.
 - **Opt-in personal storage for interactive HTML artifacts.** HTML artifacts that declare
   `<meta name="pinwall-storage" content="1">` can use the asynchronous `window.pinwall.storage` JSON
-  KV SDK (`get`, `set`, `delete`, `keys`, with optimistic revisions and quotas) inside the signed-in
-  review viewer on the current version. Access is isolated per user and artifact over a grant-bound
-  `MessagePort`, off by default, and re-prompts on every new version. Manage usage, revoke access
-  and clear your own data per artifact in the review menu or under **Settings → Personal storage**.
-  Personal storage is included in `pinwall backup` and `pinwall restore`. The Pinwall skill and
-  the MCP tools `get_project` and `whoami` explain how to save progress with consent.
+  KV SDK (`get`, `set`, `delete`, `keys`, with optimistic revisions and quotas) when opened by a
+  signed-in user on the current version, in either the review viewer or standalone view. Access is
+  isolated per user and artifact over a grant-bound `MessagePort`, off by default, and re-prompts on
+  every new version. Manage usage, revoke access and clear your own data per artifact in the review
+  menu or under **Settings → Personal storage**. Personal storage is included in `pinwall backup`
+  and `pinwall restore`. The Pinwall skill and the MCP tools `get_project` and `whoami` explain how
+  to save progress with consent.
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
   review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
   the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,

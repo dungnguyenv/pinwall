@@ -27,10 +27,11 @@ shared with you. A viewer cannot publish or share. Call `create_project` only on
 
 ## Personal progress in HTML
 
-The review sandbox blocks cookies and browser storage. For persistent JSON per user and artifact,
+The Pinwall sandbox blocks cookies and browser storage. For persistent JSON per user and artifact,
 add `<meta name="pinwall-storage" content="1">` in the head and use `window.pinwall.storage`.
-Only signed-in viewers of the current version can grant access. Data survives updates, but each
-new version needs consent. Raw, shared, historical and comparison views cannot save.
+Only signed-in readers on the current HTML version (in the review viewer or standalone `/run` view)
+can grant access. Data survives updates, but each new version needs consent. Raw, shared, historical
+and comparison views cannot save.
 
 - Check `window.pinwall?.storage?.isAvailable()`, then await `getStatus()`. If not granted,
   offer a save button that awaits `requestAccess()`. Proceed only if it returns true or the

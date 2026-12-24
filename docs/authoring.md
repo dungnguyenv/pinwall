@@ -101,9 +101,9 @@ page with an ordinary origin, and storage works while that page stays open. Each
 new access to a version gets a new host name, and a different version is a different origin too, so
 nothing carries over between versions or between visits. Treat storage as scratch space.
 
-**In the review viewer**, in both modes, the page sits in a frame sandboxed the same way as in
-single-domain mode, so browser storage (`localStorage`, `sessionStorage`, `IndexedDB`, cookies) is
-not available there. Write the page so that it works without it.
+**In the review viewer and standalone view**, in both modes, the page sits in a frame sandboxed the
+same way as in single-domain mode, so browser storage (`localStorage`, `sessionStorage`,
+`IndexedDB`, cookies) is not available there. Write the page so that it works without it.
 
 **Personal storage (`window.pinwall.storage`).** Interactive HTML pages that want persistent
 per-user state in Pinwall can opt in by adding a meta tag in `<head>`:
@@ -113,8 +113,10 @@ per-user state in Pinwall can opt in by adding a meta tag in `<head>`:
 ```
 
 When a signed-in person opens the **current version** of that HTML artifact in Pinwall's review
-viewer, Pinwall injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while
-keeping the iframe sandbox and CSP intact (never `allow-same-origin`). On raw links, share links,
+viewer or standalone view (**More actions → Open standalone**, at `/a/<artifactId>/run`), Pinwall
+injects `window.pinwall.storage` over an isolated, grant-bound `MessagePort` while keeping the
+iframe sandbox and CSP intact (never `allow-same-origin`). Both views read and write the same
+per-user progress and share consent for the current version. On raw links (`/raw`), share links,
 historical versions, comparisons or offline copies, `window.pinwall?.storage?.isAvailable()` is
 false and calls reject with `PinwallStorageError` (`code: "unavailable"`).
 
