@@ -127,20 +127,7 @@ async function deleteVersionAs(
         await authorize(trx, artifact.project_id, artifact.created_by);
       }
     }
-    const target: DeletionTarget = { versionId: version.id };
-
-    const shas = await blobsOf(trx, target);
-    const perVersionLinks = await trx
-      .selectFrom('share_links')
-      .select('token_hash')
-      .where('version_id', '=', version.id)
-      .execute();
-    await addTombstones(
-      trx,
-      [...(await grantTombstones(trx, target, now)), ...perVersionLinks.map(shareLinkTombstone)],
-      now,
-    );
-    await trx.deleteFrom('versions').where('id', '=', version.id).execute();
+    const shas = await removeVersions(trx, [version.id], now);
 
     if (artifact.current_version_id !== version.id) {
       const currentVersionId = artifact.current_version_id;
@@ -309,7 +296,17 @@ async function assertCanDelete(
   projectId: string,
   publishedBy: string | null,
 ): Promise<void> {
-  if (canDelete(scope, await roleIn(db, scope, projectId), auth, publishedBy)) return;
+  assertDeleteAllowed(scope, await roleIn(db, scope, projectId), auth, publishedBy);
+}
+
+/** Check each publisher against the same project role while a batch holds the project. */
+export function assertDeleteAllowed(
+  scope: Scope,
+  role: ProjectRole,
+  auth: AuthContext,
+  publishedBy: string | null,
+): void {
+  if (canDelete(scope, role, auth, publishedBy)) return;
   throw seesAll(scope) ? forbidden(t('artifact.deleteForbidden')) : forbiddenRole('deleteArtifact');
 }
 
@@ -342,13 +339,34 @@ async function readSuccessor(
   return { versionId: next.id, text: await extractVersionText(deps, next.id) };
 }
 
-/** The versions a deletion covers: one, or all of an artifact's. */
-type DeletionTarget = { versionId: string } | { artifactId: string };
+/** Remove the selected versions with their grants and pinned links. Return blobs to check after commit. */
+export async function removeVersions(
+  trx: Transaction<Database>,
+  versionIds: string[],
+  now: number,
+): Promise<string[]> {
+  const target = { versionIds };
+  const shas = await blobsOf(trx, target);
+  const links = await trx
+    .selectFrom('share_links')
+    .select('token_hash')
+    .where('version_id', 'in', versionIds)
+    .execute();
+  await addTombstones(
+    trx,
+    [...(await grantTombstones(trx, target, now)), ...links.map(shareLinkTombstone)],
+    now,
+  );
+  await trx.deleteFrom('versions').where('id', 'in', versionIds).execute();
+  return shas;
+}
+
+type DeletionTarget = { versionIds: string[] } | { artifactId: string };
 
 function versionIdsIn(trx: Transaction<Database>, target: DeletionTarget) {
   const versions = trx.selectFrom('versions').select('id');
-  return 'versionId' in target
-    ? versions.where('id', '=', target.versionId)
+  return 'versionIds' in target
+    ? versions.where('id', 'in', target.versionIds)
     : versions.where('artifact_id', '=', target.artifactId);
 }
 
@@ -422,7 +440,7 @@ async function removeArtifact(
  * storage failure here is logged rather than failing the request: the blobs keep their rows,
  * and the blob sweep removes them later.
  */
-async function releaseBlobs(deps: AppDeps, shas: readonly string[]): Promise<void> {
+export async function releaseBlobs(deps: AppDeps, shas: readonly string[]): Promise<void> {
   try {
     await collectBlobs(deps, shas);
   } catch (err) {
