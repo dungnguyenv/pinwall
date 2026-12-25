@@ -3,6 +3,10 @@ import {
   ErrorBody,
   PublishWarning,
   RestoreRequest,
+  VersionCleanupExecuteRequest,
+  VersionCleanupExecuteResult,
+  VersionCleanupPreview,
+  VersionCleanupPreviewRequest,
   type VersionFile,
   VersionFileList,
   VersionList,
@@ -18,6 +22,11 @@ import type { VersionFileRow, VersionRow } from '../db/schema.ts';
 import { getArtifact } from '../domain/artifacts.ts';
 import { deleteVersion } from '../domain/deletion.ts';
 import { scopeOf } from '../domain/spaces.ts';
+import {
+  executeVersionCleanup,
+  type PreviewCleanupInput,
+  previewVersionCleanup,
+} from '../domain/version-cleanup.ts';
 import {
   getPublishers,
   getVersionByNumber,
@@ -160,6 +169,62 @@ const deleteRoute = createRoute({
   },
 });
 
+const cleanupPreviewRoute = createRoute({
+  method: 'post',
+  path: '/artifacts/{id}/versions/cleanup-preview',
+  tags: ['versions'],
+  summary: 'Preview deleting historical versions',
+  description:
+    'Read-only preview of deleting explicit historical version numbers or keeping the newest `keep_recent` surviving versions. Returns the exact targets, protected versions and reasons, quota and unique blob sizes, comment and pinned share-link counts, and a `confirmation_token` bound to this state.',
+  middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
+  security,
+  request: {
+    params: IdParam,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: VersionCleanupPreviewRequest } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The read-only cleanup preview',
+      content: { 'application/json': { schema: VersionCleanupPreview } },
+    },
+    400: error('Invalid preview parameters'),
+    ...authErrors,
+    ...missing,
+  },
+});
+
+const bulkDeleteRoute = createRoute({
+  method: 'post',
+  path: '/artifacts/{id}/versions/bulk-delete',
+  tags: ['versions'],
+  summary: 'Delete a previewed batch of historical versions',
+  description:
+    'Atomically deletes historical versions previously returned by `cleanup-preview`. Never deletes the current or last remaining version, checks per-version permissions across the entire batch before deleting anything, and fails with `conflict` if versions, comments, share links or flags changed since the preview.',
+  middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
+  security,
+  request: {
+    params: IdParam,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: VersionCleanupExecuteRequest } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'What was deleted',
+      content: { 'application/json': { schema: VersionCleanupExecuteResult } },
+    },
+    400: error('Invalid batch parameters'),
+    401: error('Not signed in'),
+    403: error('Not allowed to delete one or more targeted versions (`forbidden`)'),
+    409: error('The preview is stale or a protected version would be deleted (`conflict`)'),
+    ...missing,
+  },
+});
+
 const WarningsMeta = z.object({ warnings: z.array(PublishWarning) });
 
 /** The publish warnings kept in a version's `meta`; none when it has none or is unreadable. */
@@ -271,5 +336,42 @@ export function registerVersionRoutes(api: OpenAPIHono<AppEnv>): void {
     const { id, n } = c.req.valid('param');
     await deleteVersion(c.var.deps, authOf(c), id, n);
     return c.body(null, 204);
+  });
+
+  api.openapi(cleanupPreviewRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    // `VersionCleanupPreviewRequest.superRefine` guarantees `numbers` and `keep_recent` are
+    // mutually exclusive with exactly one present.
+    const input: PreviewCleanupInput =
+      body.numbers !== undefined
+        ? {
+            mode: 'versions',
+            numbers: body.numbers,
+            allowOpenComments: body.allow_open_comments,
+            allowPinnedShares: body.allow_pinned_shares,
+          }
+        : {
+            mode: 'keep_recent',
+            keepRecent: body.keep_recent as number,
+            allowOpenComments: body.allow_open_comments,
+            allowPinnedShares: body.allow_pinned_shares,
+            limit: body.limit,
+            cursor: body.cursor ?? null,
+          };
+    const preview = await previewVersionCleanup(c.var.deps, authOf(c), id, input);
+    return c.json(preview, 200, noStore);
+  });
+
+  api.openapi(bulkDeleteRoute, async (c) => {
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const result = await executeVersionCleanup(c.var.deps, authOf(c), id, {
+      numbers: body.numbers,
+      allowOpenComments: body.allow_open_comments,
+      allowPinnedShares: body.allow_pinned_shares,
+      confirmationToken: body.confirmation_token,
+    });
+    return c.json(result, 200, noStore);
   });
 }

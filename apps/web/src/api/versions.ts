@@ -8,7 +8,13 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import { type ApiError, api } from './client.ts';
-import { ContentGrant, VersionList, VersionSummary } from './dto.ts';
+import {
+  ContentGrant,
+  VersionCleanupExecuteResult,
+  VersionCleanupPreview,
+  VersionList,
+  VersionSummary,
+} from './dto.ts';
 import { qk } from './keys.ts';
 
 /** Versions per page of the version list. */
@@ -145,18 +151,50 @@ export function deleteVersion(artifactId: string, n: number): Promise<void> {
   return api(`/artifacts/${encodeURIComponent(artifactId)}/versions/${n}`, { method: 'DELETE' });
 }
 
+export function previewVersionCleanup(
+  artifactId: string,
+  body: {
+    numbers: number[];
+    allow_open_comments: boolean;
+    allow_pinned_shares: boolean;
+  },
+): Promise<VersionCleanupPreview> {
+  return api(`/artifacts/${encodeURIComponent(artifactId)}/versions/cleanup-preview`, {
+    method: 'POST',
+    body,
+    schema: VersionCleanupPreview,
+  });
+}
+
+export function bulkDeleteVersions(
+  artifactId: string,
+  body: {
+    numbers: number[];
+    allow_open_comments: boolean;
+    allow_pinned_shares: boolean;
+    confirmation_token: string;
+  },
+): Promise<VersionCleanupExecuteResult> {
+  return api(`/artifacts/${encodeURIComponent(artifactId)}/versions/bulk-delete`, {
+    method: 'POST',
+    body,
+    schema: VersionCleanupExecuteResult,
+  });
+}
+
 export function deleteArtifact(artifactId: string): Promise<void> {
   return api(`/artifacts/${encodeURIComponent(artifactId)}`, { method: 'DELETE' });
 }
 
 /**
  * Reads again what a restored or deleted version changed: the artifact (its
- * current version), the version list, the threads and every artifact list. It
+ * current version), the version list, the threads, the share links and every artifact list. It
  * waits for the artifact and the versions, so a page that navigates next shows
  * the new current version at once instead of the old one for a moment.
  */
 export async function refreshVersions(queryClient: QueryClient, artifactId: string): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: qk.threads({ kind: 'artifact', artifactId }) });
+  void queryClient.invalidateQueries({ queryKey: qk.shareLinks(artifactId) });
   void queryClient.invalidateQueries({ queryKey: qk.artifactLists });
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: qk.artifact(artifactId) }),
