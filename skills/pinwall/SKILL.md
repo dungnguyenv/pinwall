@@ -1,6 +1,6 @@
 ---
 name: pinwall
-description: Publishes HTML pages, static sites and Markdown documents to Pinwall, a self-hosted review server, returns the review link, and works through the comments reviewers pin on the published pages. Use when the user asks to publish, upload or preview a page, site or Markdown file on Pinwall, wants a review or share link for it, or asks to read, address or resolve review comments on something published there.
+description: Publishes HTML pages, static sites and Markdown documents to Pinwall, a self-hosted review server. Use when the user asks to publish, upload or preview on Pinwall, get a review or share link, address comments or delete older versions.
 ---
 
 # Pinwall
@@ -64,6 +64,8 @@ A refusal says what to do next. Mind these:
 - **Without a shell:** find the text with `read_file` (a range, or `find`), then call
   `edit_artifact` with `expected_version_id` and every change as `replace`, `write` or `delete`.
 - `set_external_action` sets or removes the review page's button, only when asked.
+- To delete older versions, show the impact of `preview_version_cleanup` and call
+  `prune_versions` only after the user confirms.
 
 ## 5. Report
 
