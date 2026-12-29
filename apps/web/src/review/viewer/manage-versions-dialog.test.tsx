@@ -248,6 +248,38 @@ test('selects only the loaded historical versions and clears the selection', asy
   expect(dialog.getByRole('button', { name: 'Review deletion (0)' })).toBeDisabled();
 });
 
+test('selects all at the limit, then fills from the oldest loaded versions after paging', async () => {
+  serveReview({ versions: Array.from({ length: 102 }, (_, i) => i + 1), versionPage: 101 });
+  const { user } = renderRoute('/a/art_1');
+  const dialog = within(await openManageDialog(user));
+  await user.click(dialog.getByRole('button', { name: 'Select all loaded (100)' }));
+  expect(dialog.getByRole('button', { name: 'Review deletion (100)' })).toBeEnabled();
+  await user.click(dialog.getByRole('button', { name: 'Load more' }));
+  const oldestRow = (await dialog.findByText('v1', {}, TIMEOUT)).closest('li');
+  const oldest = within(oldestRow as HTMLElement).getByRole('checkbox');
+  expect(oldest).toBeDisabled();
+  expect(dialog.getByRole('button', { name: 'Selection limit reached' })).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'Clear selection' }));
+  const newest = within(dialog.getByText('v101').closest('li') as HTMLElement).getByRole(
+    'checkbox',
+  );
+  await user.click(dialog.getByRole('button', { name: 'Select oldest 100' }));
+  expect(oldest).toBeChecked();
+  expect(newest).not.toBeChecked();
+  expect(dialog.getByRole('button', { name: 'Review deletion (100)' })).toBeEnabled();
+
+  await user.click(dialog.getByRole('button', { name: 'Clear selection' }));
+  await user.click(newest);
+  await user.click(oldest);
+  await user.click(dialog.getByRole('button', { name: 'Add oldest (98)' }));
+  expect(newest).toBeChecked();
+  expect(oldest).toBeChecked();
+  expect(
+    within(dialog.getByText('v100').closest('li') as HTMLElement).getByRole('checkbox'),
+  ).not.toBeChecked();
+  expect(dialog.getByRole('button', { name: 'Review deletion (100)' })).toBeEnabled();
+});
+
 test('hides the manager for a team member who cannot delete even when more pages exist', async () => {
   serveReview({ versions: [3, 2, 1], versionPage: 2 });
   const { user } = renderRoute('/a/art_1', { me: fx.me({ id: 'usr_other', role: 'member' }) });
@@ -302,14 +334,10 @@ test('navigates back to the latest version when the currently viewed historical 
 });
 
 test.each([
-  [
-    'a storage limit',
-    { bytes: 1_000_000, artifacts: null },
-    'Deleting these versions frees 2 kB of quota.',
-  ],
-  ['no storage limit', { bytes: null, artifacts: null }, 'Total size of these versions: 2 kB.'],
-  ['no quota at all', undefined, 'Total size of these versions: 2 kB.'],
-])('with %s, the confirmation says so', async (_name, limits, text) => {
+  ['a storage limit', { bytes: 1_000_000, artifacts: null }],
+  ['no storage limit', { bytes: null, artifacts: null }],
+  ['no quota at all', undefined],
+])('with %s, the confirmation shows the size of the selected versions', async (_name, limits) => {
   serveReview({ versions: [3, 2, 1] });
   server.use(
     http.post(`${API}/artifacts/art_1/versions/cleanup-preview`, () =>
@@ -321,5 +349,7 @@ test.each([
   await user.click(within(dialog).getByRole('checkbox', { name: /v2/i }));
   await user.click(within(dialog).getByRole('checkbox', { name: /v1/i }));
   await user.click(within(dialog).getByRole('button', { name: 'Review deletion (2)' }));
-  expect(await within(dialog).findByText(text, {}, TIMEOUT)).toBeInTheDocument();
+  expect(
+    await within(dialog).findByText('Total size of these versions: 2 kB.', {}, TIMEOUT),
+  ).toBeVisible();
 });

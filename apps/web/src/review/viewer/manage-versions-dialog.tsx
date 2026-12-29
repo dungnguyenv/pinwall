@@ -11,7 +11,6 @@ import {
   type VersionList,
   type VersionSummary,
 } from '../../api/dto.ts';
-import { useMe } from '../../api/session.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
 import {
   bulkDeleteVersions,
@@ -51,8 +50,6 @@ export function ManageVersionsDialog({
   const queryClient = useQueryClient();
   const goTo = useGoTo();
   const rights = useArtifactRights(artifact);
-  // Only someone with a storage limit has quota to free; personal mode sends `limits` without one.
-  const hasQuota = useMe().data?.limits?.bytes != null;
 
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [preview, setPreview] = useState<VersionCleanupPreview | null>(null);
@@ -68,7 +65,9 @@ export function ManageVersionsDialog({
     .map((v) => v.number);
   // If another tab deleted v1 while it was checked, omit it from the next preview.
   const selectedNumbers = selectableNumbers.filter((n) => selected.has(n));
-  const selectCount = Math.min(selectableNumbers.length, VERSION_CLEANUP_MAX_TARGETS);
+  const tooManyToSelectAll = selectableNumbers.length > VERSION_CLEANUP_MAX_TARGETS;
+  const remaining = VERSION_CLEANUP_MAX_TARGETS - selectedNumbers.length;
+  const atLimit = remaining === 0;
 
   function toggleVersion(n: number) {
     const next = new Set(selectedNumbers);
@@ -77,8 +76,23 @@ export function ManageVersionsDialog({
     setSelected(next);
   }
 
-  function selectAllLoaded() {
-    setSelected(new Set(selectableNumbers.slice(0, VERSION_CLEANUP_MAX_TARGETS)));
+  function selectionLabel() {
+    if (atLimit) return t('web.versionsManage.limitReached');
+    if (!tooManyToSelectAll) {
+      return t('web.versionsManage.selectAll', { count: selectableNumbers.length });
+    }
+    return selectedNumbers.length === 0
+      ? t('web.versionsManage.selectOldest', { count: remaining })
+      : t('web.versionsManage.addOldest', { count: remaining });
+  }
+
+  function selectLoaded() {
+    // The list is newest first. With v101 checked, add v1 through v99 and keep v101.
+    const additions = selectableNumbers
+      .filter((n) => !selected.has(n))
+      .reverse()
+      .slice(0, remaining);
+    setSelected(new Set([...selectedNumbers, ...additions]));
   }
 
   async function loadPreview() {
@@ -232,7 +246,7 @@ export function ManageVersionsDialog({
               })}
             </p>
             <p className="mt-1 text-fg-muted">
-              {t(hasQuota ? 'web.versionsManage.confirmQuota' : 'web.versionsManage.confirmSize', {
+              {t('web.versionsManage.confirmSize', {
                 size: formatBytes(preview.impact.quota_bytes),
               })}
             </p>
@@ -303,12 +317,12 @@ export function ManageVersionsDialog({
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={selectAllLoaded}
-                      disabled={previewing || selectedNumbers.length === selectCount}
+                      onClick={selectLoaded}
+                      disabled={
+                        previewing || atLimit || selectedNumbers.length === selectableNumbers.length
+                      }
                     >
-                      {t('web.versionsManage.selectAll', {
-                        count: selectCount,
-                      })}
+                      {selectionLabel()}
                     </Button>
                   ) : null}
                   {selectedNumbers.length > 0 ? (
@@ -324,7 +338,7 @@ export function ManageVersionsDialog({
                 </div>
               </div>
 
-              {selectedNumbers.length >= VERSION_CLEANUP_MAX_TARGETS ? (
+              {tooManyToSelectAll || atLimit ? (
                 <p className="text-fg-muted text-xs">
                   {t('web.versionsManage.maxNotice', { max: VERSION_CLEANUP_MAX_TARGETS })}
                 </p>
@@ -335,8 +349,7 @@ export function ManageVersionsDialog({
                   const isCurrent = v.is_current;
                   const canDel = !isCurrent && rights.deleteVersion(v, versionCount);
                   const checked = canDel && selected.has(v.number);
-                  const limitReached =
-                    !checked && selectedNumbers.length >= VERSION_CLEANUP_MAX_TARGETS;
+                  const limitReached = !checked && atLimit;
                   return (
                     <li key={v.id} className="px-3 py-2.5">
                       <label
