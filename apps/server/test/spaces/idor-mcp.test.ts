@@ -36,6 +36,7 @@ const TOOLS: [string, (ids: CaseIds) => Record<string, unknown>][] = [
   ['move_artifacts', (i) => ({ artifact_ids: [i.q], project_id: i.Q })],
   ['list_comments', (i) => ({ artifact_id: i.q })],
   ['list_share_links', (i) => ({ artifact_id: i.q })],
+  ['preview_version_cleanup', (i) => ({ artifact_id: i.q, versions: [1] })],
   ['get_project', (i) => ({ project_id: i.Q })],
   ['reply_to_comment', (i) => ({ comment_id: i.qThread, body: 'x' })],
   ['resolve_comments', (i) => ({ threads: [{ comment_id: i.qThread, reply: 'x' }] })],

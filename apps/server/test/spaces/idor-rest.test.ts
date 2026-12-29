@@ -174,6 +174,28 @@ const deletee = del((i) => `/artifacts/${i.e}`);
 const deletepV1 = del((i) => `/artifacts/${i.p}/versions/1`);
 const deleteeV1 = del((i) => `/artifacts/${i.e}/versions/1`);
 
+/** Version 1 of an artifact, with the thread on it. */
+const CLEANUP = { numbers: [1], allow_open_comments: true, allow_pinned_shares: true };
+const previewOf =
+  (artifact: (i: CaseIds) => string): Case['send'] =>
+  (api, i) =>
+    api.post(`/artifacts/${artifact(i)}/versions/cleanup-preview`, CLEANUP);
+/** Previews, then deletes with the token given; who gets no preview sends a made-up one. */
+const bulkDelete =
+  (artifact: (i: CaseIds) => string): Case['send'] =>
+  async (api, i, people) => {
+    const preview = await previewOf(artifact)(api, i, people);
+    const token = (preview.body as { confirmation_token?: string }).confirmation_token;
+    return api.post(`/artifacts/${artifact(i)}/versions/bulk-delete`, {
+      ...CLEANUP,
+      confirmation_token: token ?? 'vc1.guess',
+    });
+  };
+const cleanupPreviewp = previewOf((i) => i.p);
+const cleanupPreviewq = previewOf((i) => i.q);
+const bulkDeletep = bulkDelete((i) => i.p);
+const bulkDeleteq = bulkDelete((i) => i.q);
+
 /** Project and artifact writes: team mode keeps the 1.0 rules, personal mode the roles of §4.3. */
 const WRITES: Case[] = [
   c('A', 'rename P', renameP, 200, 200),
@@ -208,6 +230,19 @@ const WRITES: Case[] = [
   c('S', 'delete version 1 of p', deletepV1, 403, 404),
   c('X', 'delete version 1 of p', deletepV1, 204, 404),
   c('A', 'delete version 1 of p', deletepV1, 204, 204),
+  // A preview deletes nothing: whoever sees the artifact may ask, and is told what they may not delete.
+  c('A', 'preview deleting version 1 of p', cleanupPreviewp, 200, 200),
+  c('E', 'preview deleting version 1 of p', cleanupPreviewp, 200, 200),
+  c('V', 'preview deleting version 1 of p', cleanupPreviewp, 200, 200),
+  c('S', 'preview deleting version 1 of p', cleanupPreviewp, 200, 404),
+  c('X', 'preview deleting version 1 of p', cleanupPreviewp, 200, 404),
+  c('E', 'preview deleting version 1 of q', cleanupPreviewq, 200, 404),
+  c('E', 'bulk-delete version 1 of p', bulkDeletep, 403, 403),
+  c('V', 'bulk-delete version 1 of p', bulkDeletep, 403, 403),
+  c('S', 'bulk-delete version 1 of p', bulkDeletep, 403, 404),
+  c('X', 'bulk-delete version 1 of p', bulkDeletep, 200, 404),
+  c('A', 'bulk-delete version 1 of p', bulkDeletep, 200, 200),
+  c('E', 'bulk-delete version 1 of q', bulkDeleteq, 403, 404),
   // e's only version: deleting it deletes e, which E published.
   c('E', 'delete version 1 of e', deleteeV1, 204, 204),
 ];
