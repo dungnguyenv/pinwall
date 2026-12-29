@@ -4,13 +4,10 @@ import {
   type VersionCleanupProtectReason,
 } from '@pinwall/shared';
 import { z } from 'zod';
+import { toArtifactSummary } from '../../api/artifacts.ts';
 import { getArtifact } from '../../domain/artifacts.ts';
 import { scopeForUser } from '../../domain/spaces.ts';
-import {
-  executeVersionCleanup,
-  type PreviewCleanupInput,
-  previewVersionCleanup,
-} from '../../domain/version-cleanup.ts';
+import { type PreviewCleanupInput, previewVersionCleanup } from '../../domain/version-cleanup.ts';
 import { badRequest } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
@@ -19,12 +16,6 @@ import { runTool } from '../results.ts';
 import type { ToolModule } from '../server.ts';
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
-const DESTRUCTIVE = {
-  readOnlyHint: false,
-  destructiveHint: true,
-  idempotentHint: false,
-  openWorldHint: false,
-} as const;
 
 const PreviewCleanupIn = z.object({
   artifact_id: z.string().min(1).max(100).describe(FIELDS.artifactId),
@@ -67,31 +58,6 @@ const PreviewCleanupIn = z.object({
   cursor: z.string().min(1).max(1000).optional().describe(FIELDS.cursor),
 });
 
-const PruneVersionsIn = z.object({
-  artifact_id: z.string().min(1).max(100).describe(FIELDS.artifactId),
-  versions: z
-    .array(z.number().int().min(1))
-    .min(1)
-    .max(VERSION_CLEANUP_MAX_TARGETS)
-    .describe('The exact version numbers returned by preview_version_cleanup.'),
-  confirmation_token: z
-    .string()
-    .min(1)
-    .max(200)
-    .describe('The confirmation_token returned by preview_version_cleanup for these versions.'),
-  confirm: z
-    .boolean()
-    .describe('Must be true to execute deletion after reviewing the preview with the user.'),
-  allow_open_comments: z
-    .boolean()
-    .default(false)
-    .describe('Must match allow_open_comments from preview_version_cleanup.'),
-  allow_pinned_shares: z
-    .boolean()
-    .default(false)
-    .describe('Must match allow_pinned_shares from preview_version_cleanup.'),
-});
-
 const REASON_LABELS: Record<VersionCleanupProtectReason, string> = {
   current: 'current version',
   forbidden: 'not allowed to delete',
@@ -100,9 +66,9 @@ const REASON_LABELS: Record<VersionCleanupProtectReason, string> = {
 };
 
 /**
- * Historical version cleanup over MCP: read-only preview (`preview_version_cleanup`) followed by
- * explicitly confirmed atomic deletion (`prune_versions`). Both share the domain service with the
- * REST API.
+ * Historical version cleanup over MCP: a read-only preview, from the same domain service as the
+ * REST API. No tool deletes the versions, because the server cannot tell whether a person agreed
+ * to what an agent sends; the preview points to the review page instead.
  */
 export const versionTools: ToolModule = (server, ctx) => {
   const { deps, auth } = ctx;
@@ -140,6 +106,10 @@ export const versionTools: ToolModule = (server, ctx) => {
       const artifact = await getArtifact(deps.db.db, scope, a.artifact_id, deps.clock.now());
       const preview = await previewVersionCleanup(deps, auth, a.artifact_id, input);
 
+      const [summary] = await toArtifactSummary(deps, scope, [artifact]);
+      if (summary === undefined) throw new Error(`no summary for artifact ${artifact.id}`);
+      const { links } = summary;
+
       const lines: string[] = [
         t('mcp.versions.previewHeader', {
           name: flatten(artifact.name),
@@ -155,8 +125,7 @@ export const versionTools: ToolModule = (server, ctx) => {
         lines.push(
           t('mcp.versions.previewTargets', {
             count: preview.impact.version_count,
-            quota: formatBytes(preview.impact.quota_bytes),
-            unique: formatBytes(preview.impact.unique_blob_bytes),
+            size: formatBytes(preview.impact.quota_bytes),
             open_comments: preview.impact.open_thread_count,
             pinned_shares: preview.impact.active_pinned_share_count,
           }),
@@ -165,7 +134,7 @@ export const versionTools: ToolModule = (server, ctx) => {
           lines.push(
             t('mcp.versions.previewTargetItem', {
               number: item.number,
-              quota: formatBytes(item.total_bytes),
+              size: formatBytes(item.total_bytes),
               open_comments: item.open_thread_count,
               total_comments: item.open_thread_count + item.resolved_thread_count,
               pinned_shares: item.active_pinned_share_count,
@@ -187,45 +156,10 @@ export const versionTools: ToolModule = (server, ctx) => {
       }
 
       if (preview.targets.length > 0) {
-        lines.push(
-          t('mcp.versions.previewConfirm', {
-            artifact_id: preview.artifact_id,
-            versions: preview.targets.map((item) => item.number).join(', '),
-            comments: String(a.allow_open_comments),
-            shares: String(a.allow_pinned_shares),
-            token: preview.confirmation_token,
-          }),
-        );
+        lines.push(t('mcp.versions.previewDelete', { review: links.review }));
       }
 
       return withMore(lines, 'preview_version_cleanup', preview.next_cursor);
-    }),
-  );
-
-  server.registerTool(
-    'prune_versions',
-    {
-      ...DESCRIPTIONS.prune_versions,
-      inputSchema: PruneVersionsIn,
-      annotations: DESTRUCTIVE,
-    },
-    runTool(ctx, async (a: z.output<typeof PruneVersionsIn>) => {
-      // A call with confirm=false must leave even an otherwise valid batch intact.
-      if (!a.confirm) {
-        throw badRequest(t('version.cleanup.confirmRequired'), { field: 'confirm' });
-      }
-      const result = await executeVersionCleanup(deps, auth, a.artifact_id, {
-        numbers: a.versions,
-        allowOpenComments: a.allow_open_comments,
-        allowPinnedShares: a.allow_pinned_shares,
-        confirmationToken: a.confirmation_token,
-      });
-      return t('mcp.versions.pruned', {
-        count: result.deleted_count,
-        artifact_id: a.artifact_id,
-        versions: result.deleted_numbers.map((n) => `v${n}`).join(', '),
-        quota: formatBytes(result.quota_bytes_freed),
-      });
     }),
   );
 };

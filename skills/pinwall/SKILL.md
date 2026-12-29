@@ -1,6 +1,6 @@
 ---
 name: pinwall
-description: Publishes HTML pages, static sites and Markdown documents to Pinwall, a self-hosted review server. Use when the user asks to publish, upload or preview on Pinwall, get a review or share link, address comments or delete older versions.
+description: Publishes HTML pages, static sites and Markdown documents to Pinwall, a self-hosted review server. Use when the user asks to publish, upload or preview on Pinwall, get a review or share link, address comments, or see what deleting older versions would remove.
 ---
 
 # Pinwall
@@ -64,8 +64,8 @@ A refusal says what to do next. Mind these:
 - **Without a shell:** find the text with `read_file` (a range, or `find`), then call
   `edit_artifact` with `expected_version_id` and every change as `replace`, `write` or `delete`.
 - `set_external_action` sets or removes the review page's button, only when asked.
-- To delete older versions, show the impact of `preview_version_cleanup` and call
-  `prune_versions` only after the user confirms.
+- For older versions, show what `preview_version_cleanup` says deleting would remove. No tool
+  deletes them: the user does, on the review page.
 
 ## 5. Report
 

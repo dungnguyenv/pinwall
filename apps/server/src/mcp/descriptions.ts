@@ -160,16 +160,8 @@ export const DESCRIPTIONS = {
     description:
       'Read-only preview of deleting historical versions of an artifact, by versions or ' +
       'keep_recent. Never targets the current version, protects versions with open comments ' +
-      'or active pinned share links by default, and returns impact sizes plus a ' +
-      'confirmation_token for prune_versions.',
-  },
-  prune_versions: {
-    title: 'Delete historical versions',
-    description:
-      'After the user confirms preview_version_cleanup, permanently delete the ' +
-      'previewed historical versions with their comments and pinned share links, never the ' +
-      'current version or follow-latest links. Pass the same flags, confirmation_token and ' +
-      'confirm=true. Preview again if the versions or their impact changed.',
+      'or active pinned share links by default, and returns what deleting would remove. No tool ' +
+      'deletes versions: the user does, on the review page.',
   },
 } as const;
 

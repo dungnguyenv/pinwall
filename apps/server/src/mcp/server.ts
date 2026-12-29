@@ -42,7 +42,6 @@ export const TOOL_NAMES = [
   'list_share_links',
   'revoke_share_link',
   'preview_version_cleanup',
-  'prune_versions',
 ] as const;
 
 /** Sent to the client at `initialize`; agents read it before choosing a tool. */

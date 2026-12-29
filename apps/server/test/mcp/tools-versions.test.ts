@@ -13,12 +13,6 @@ import { publishFiles } from '../helpers/publish.ts';
 
 const T = Date.UTC(2026, 11, 20);
 
-function extractToken(text: string): string {
-  const match = text.match(/confirmation_token:\s*([A-Za-z0-9._-]+)/);
-  expect(match?.[1], `confirmation_token missing from:\n${text}`).toBeTruthy();
-  return match?.[1] as string;
-}
-
 describe.each(dialects)('MCP version cleanup tools on %s', (dialect) => {
   let ctx: TestContext;
   let clock: FixedClock;
@@ -52,24 +46,18 @@ describe.each(dialects)('MCP version cleanup tools on %s', (dialect) => {
     );
   }
 
-  test('exposes accurate MCP tool annotations for preview and prune', async () => {
+  test('serves the preview as a read-only tool, and no tool that deletes versions', async () => {
     const { tools } = await client.listTools();
-    const preview = tools.find((t) => t.name === 'preview_version_cleanup');
-    const prune = tools.find((t) => t.name === 'prune_versions');
-    expect(preview?.annotations).toMatchObject({
+    const about = tools.filter((t) => t.name.includes('version'));
+    expect(about.map((t) => t.name)).toEqual(['preview_version_cleanup']);
+    expect(about[0]?.annotations).toMatchObject({
       readOnlyHint: true,
       idempotentHint: true,
       openWorldHint: false,
     });
-    expect(prune?.annotations).toMatchObject({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
-      openWorldHint: false,
-    });
   });
 
-  test('previews with keep_recent, protects open comments, requires confirm: true, and prunes cleanly', async () => {
+  test('previews with keep_recent, protects open comments and pinned links, and deletes nothing', async () => {
     const v1 = await publish('<p>v1</p>');
     const v2 = await publish('<p>v2</p>', v1);
     const v3 = await publish('<p>v3</p>', v2);
@@ -121,29 +109,23 @@ describe.each(dialects)('MCP version cleanup tools on %s', (dialect) => {
       keep_recent: 1,
     });
     expect(preview.isError, preview.text).toBe(false);
-    expect(preview.text).toContain('versions=[3]');
+    expect(preview.text).toContain('Would delete 1 version (');
+    expect(preview.text).toContain('- v3 (');
     expect(preview.text).toContain('v1: has open comments');
     expect(preview.text).toContain('v2: has active pinned share links');
-    const token = extractToken(preview.text);
+    // The agent gets the page where a person deletes them, and no token to delete with.
+    expect(preview.text).toContain(`/a/${v1.artifact.id}`);
+    expect(preview.text).not.toContain('vc1.');
 
-    // confirm: false must be refused without deleting anything.
-    const unconfirmed = await callText(client, 'prune_versions', {
+    const included = await callText(client, 'preview_version_cleanup', {
       artifact_id: v1.artifact.id,
-      versions: [3],
-      confirmation_token: token,
-      confirm: false,
+      versions: [1, 2],
+      allow_open_comments: true,
+      allow_pinned_shares: true,
     });
-    expect(unconfirmed.isError).toBe(true);
-
-    // Explicit confirm: true deletes v3 and leaves v4, v2, v1.
-    const pruned = await callText(client, 'prune_versions', {
-      artifact_id: v1.artifact.id,
-      versions: [3],
-      confirmation_token: token,
-      confirm: true,
-    });
-    expect(pruned.isError, pruned.text).toBe(false);
-    expect(pruned.text).toContain('v3');
+    expect(included.isError, included.text).toBe(false);
+    expect(included.text).toContain('Would delete 2 versions (');
+    expect(included.text).toContain('1 open comments, 1 active pinned share links');
 
     const remaining = await ctx.deps.db.db
       .selectFrom('versions')
@@ -151,31 +133,6 @@ describe.each(dialects)('MCP version cleanup tools on %s', (dialect) => {
       .where('artifact_id', '=', v1.artifact.id)
       .orderBy('number')
       .execute();
-    expect(remaining.map((r) => r.number)).toEqual([1, 2, v4.version.number]);
-
-    // Replaying the same token fails because v3 is already gone.
-    const replay = await callText(client, 'prune_versions', {
-      artifact_id: v1.artifact.id,
-      versions: [3],
-      confirmation_token: token,
-      confirm: true,
-    });
-    expect(replay.isError).toBe(true);
-
-    const selection = { artifact_id: v1.artifact.id, versions: [1, 2] };
-    const flags = { allow_open_comments: true, allow_pinned_shares: true };
-    const included = await callText(client, 'preview_version_cleanup', { ...selection, ...flags });
-    expect(included.text).toContain('versions=[2, 1]');
-    expect(included.text).toContain('allow_open_comments=true');
-    expect(included.text).toContain('allow_pinned_shares=true');
-    const confirmed = {
-      ...selection,
-      confirmation_token: extractToken(included.text),
-      confirm: true,
-    };
-    expect((await callText(client, 'prune_versions', confirmed)).isError).toBe(true);
-    const forced = await callText(client, 'prune_versions', { ...confirmed, ...flags });
-    expect(forced.isError, forced.text).toBe(false);
-    expect(forced.text).toContain('v2, v1');
+    expect(remaining.map((r) => r.number)).toEqual([1, 2, 3, v4.version.number]);
   });
 });
