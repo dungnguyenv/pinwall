@@ -143,6 +143,7 @@ An agent reads the list of tools, with a short description of each, when it conn
 | `create_share_link` | A link for people without an account, made only when you ask |
 | `list_share_links` | An artifact's share links, without their URLs |
 | `revoke_share_link` | Ends a share link |
+| `preview_version_cleanup` | Read-only preview of deleting historical versions by number or `keep_recent` |
 
 To put a new artifact in a folder of its project, an agent passes the folder's name as `folder` to
 `create_publish_session` or `publish_inline`, beside `project_id`, `name` and `tags`. The name is
@@ -171,6 +172,15 @@ No tool presses the button: a person does.
 
 `read_file`, `create_download_session` and `list_comments` share a limit of 600 calls an hour per
 person.
+
+To see what deleting older versions would remove, ask the agent to run `preview_version_cleanup`
+with `versions` or `keep_recent`. The latter counts existing versions, skipping gaps. Each page
+previews one batch. The current version and links that follow the latest version are always kept.
+Versions with open comments or active links pinned to them are skipped unless you ask to include
+them with `allow_open_comments` or `allow_pinned_shares`.
+
+No tool deletes the versions: a person does, with **Manage versions…** in the version menu of the
+review page. The REST API can delete a previewed batch too.
 
 ## Troubleshooting
 

@@ -36,6 +36,7 @@ import { ContentFrame } from '../../review/frame/content-frame.tsx';
 import { CUSTOM_WIDTH, frameBox } from '../../review/frame/device.ts';
 import { type PickedAnchor, useFrameBridge } from '../../review/frame/use-frame-bridge.ts';
 import { followVersion } from '../../review/live/follow.ts';
+import { useGrouped } from '../../review/live/use-grouped.ts';
 import { useLiveEvents } from '../../review/live/use-live-events.ts';
 import { CommentModeToggle, CommentsToggle } from '../../review/viewer/comment-toggles.tsx';
 import { LiveBanner } from '../../review/viewer/live-banner.tsx';
@@ -312,6 +313,9 @@ export function ShareViewer({
     void queryClient.invalidateQueries({ queryKey: qk.shareInfo(token) });
     if (o.threads) void queryClient.invalidateQueries({ queryKey: qk.threads(backend.scope) });
   };
+  // A deleted version's threads went with it. Deleting many versions at once sends an event for
+  // each; they share one refresh.
+  const refreshAfterDelete = useGrouped(() => refresh({ threads: true }));
   const liveStatus = useLiveEvents(backend.eventsPath, {
     onEvent: (e: LiveEvent) => {
       switch (e.type) {
@@ -320,8 +324,7 @@ export function ShareViewer({
           refresh({ threads: false });
           break;
         case 'version.deleted':
-          // Its threads went with it.
-          refresh({ threads: true });
+          refreshAfterDelete();
           break;
         default:
           c.applyLive(e);

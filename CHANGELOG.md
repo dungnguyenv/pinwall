@@ -10,6 +10,13 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ### Added
 
+- **Clean up older versions.** Choose **Manage versions…** in the review page's version menu,
+  select one or more older versions and review the comments, links and space affected before
+  deleting them. The current version and links that follow it stay in place. A batch whose history
+  or impact changed needs a fresh preview. The REST API does the same, and its `keep_recent` keeps
+  the most recent versions. Over MCP, the new `preview_version_cleanup` tool shows an agent what
+  deleting would remove; no tool deletes versions.
+  Install the [skill](docs/connect-an-agent.md#installing-the-skill) again to have it name the tool.
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
   review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,
   the new `move_artifacts` tool moves up to 50 artifacts at once to a project or one of its folders,

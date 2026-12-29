@@ -155,6 +155,14 @@ export const DESCRIPTIONS = {
       'may revoke any link on its artifacts, an editor the links they made; otherwise the ' +
       "link's creator, the artifact's publisher or an admin.",
   },
+  preview_version_cleanup: {
+    title: 'Preview version cleanup',
+    description:
+      'Read-only preview of deleting historical versions of an artifact, by versions or ' +
+      'keep_recent. Never targets the current version, protects versions with open comments ' +
+      'or active pinned share links by default, and returns what deleting would remove. No tool ' +
+      'deletes versions: the user does, on the review page.',
+  },
 } as const;
 
 /** `template` with each `{{name}}` replaced by its value, for descriptions that name a setting. */

@@ -7,7 +7,7 @@ import { Link, useLocation } from 'react-router';
 import type { ApiError } from '../../api/client.ts';
 import type { ArtifactSummary, VersionList, VersionSummary } from '../../api/dto.ts';
 import { useProject } from '../../api/library.ts';
-import { useArtifactRights } from '../../api/spaces.ts';
+import { useArtifactRights, useVisibility } from '../../api/spaces.ts';
 import { claimHeadingFocus, HeadingFocusContext } from '../../app/shell/page-header.tsx';
 import { ArtifactFormatBadge } from '../../library/artifact-format.tsx';
 import { folderPath } from '../../library/folders/folder-collection.tsx';
@@ -17,6 +17,7 @@ import type { Device } from '../frame/device.ts';
 import { ShareDialog } from '../share/share-dialog.tsx';
 import { CommentModeToggle, CommentsToggle } from './comment-toggles.tsx';
 import { DevicePicker } from './device-picker.tsx';
+import { ManageVersionsDialog } from './manage-versions-dialog.tsx';
 import { ReviewMenu } from './review-menu.tsx';
 import { TagsControl } from './tags-control.tsx';
 import { VersionSwitcher } from './version-switcher.tsx';
@@ -170,14 +171,22 @@ export function TopBar(p: TopBarProps) {
   const { t } = useTranslation();
   const [sharing, setSharing] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
+  const [managingVersions, setManagingVersions] = useState(false);
   // The version the webhook action was pressed on; the confirmation keeps it if the review moves on.
   const [sendingVersion, setSendingVersion] = useState<VersionSummary | null>(null);
-  const mayEditTags = useArtifactRights(p.artifact).editArtifact;
+  const rights = useArtifactRights(p.artifact);
+  const personal = useVisibility() === 'personal';
   const action = p.artifact.external_action;
   // The versions read so far; a next page means there are more than the first page holds.
   const versionCount = p.versions.hasNextPage
     ? Math.max(p.versionList.length, 2)
     : p.versionList.length;
+  // In a personal project an editor's own versions may all be on a later page.
+  // Team mode checks the artifact's publisher, so loading more versions cannot change access.
+  const canManageVersions =
+    versionCount > 1 &&
+    (p.versionList.some((v) => !v.is_current && rights.deleteVersion(v, versionCount)) ||
+      (personal && p.versions.hasNextPage && rights.publish));
   const formatBadge = <ArtifactFormatBadge entryPath={p.shownVersion?.entry_path} />;
   return (
     <header className="flex min-h-(--topbar-height) shrink-0 flex-col justify-center border-border border-b bg-canvas md:h-(--topbar-height)">
@@ -193,11 +202,12 @@ export function TopBar(p: TopBarProps) {
             older={p.older}
             newer={p.newer}
             onChoose={p.onVersion}
+            onManage={canManageVersions ? () => setManagingVersions(true) : null}
           />
         )}
         <TagsControl
           artifact={p.artifact}
-          editable={mayEditTags}
+          editable={rights.editArtifact}
           onEdit={() => setEditingTags(true)}
         />
         <div className="min-w-2 flex-1" />
@@ -313,8 +323,18 @@ export function TopBar(p: TopBarProps) {
             onClose={() => setSendingVersion(null)}
           />
         ) : null}
-        {mayEditTags ? (
+        {rights.editArtifact ? (
           <EditTagsDialog artifact={p.artifact} open={editingTags} onOpenChange={setEditingTags} />
+        ) : null}
+        {managingVersions ? (
+          <ManageVersionsDialog
+            artifact={p.artifact}
+            shown={p.shown}
+            meId={p.meId}
+            versions={p.versions}
+            list={p.versionList}
+            onOpenChange={setManagingVersions}
+          />
         ) : null}
       </div>
       {p.phone ? <div className="mx-2 mb-1 empty:hidden">{formatBadge}</div> : null}
