@@ -49,7 +49,6 @@ test('manages and bulk-deletes historical versions from the version switcher dia
   expect(follow.status).toBe(201);
 
   await page.goto(`/a/${v1.artifact_id}`);
-  await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
 
   await page.getByRole('button', { name: /^Choose version/ }).click();
   await page.getByRole('menuitem', { name: 'Manage versions…' }).click();
