@@ -114,7 +114,7 @@ describe.each(dialects)('MCP version cleanup tools on %s', (dialect) => {
     expect(preview.text).toContain('v1: has open comments');
     expect(preview.text).toContain('v2: has active pinned share links');
     // The agent gets the page where a person deletes them, and no token to delete with.
-    expect(preview.text).toContain(`/a/${v1.artifact.id}`);
+    expect(preview.text).toContain(`${ctx.deps.config.publicOrigin}/a/${v1.artifact.id}`);
     expect(preview.text).not.toContain('vc1.');
 
     const included = await callText(client, 'preview_version_cleanup', {

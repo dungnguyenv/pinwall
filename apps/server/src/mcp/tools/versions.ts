@@ -4,10 +4,10 @@ import {
   type VersionCleanupProtectReason,
 } from '@pinwall/shared';
 import { z } from 'zod';
-import { toArtifactSummary } from '../../api/artifacts.ts';
 import { getArtifact } from '../../domain/artifacts.ts';
 import { scopeForUser } from '../../domain/spaces.ts';
 import { type PreviewCleanupInput, previewVersionCleanup } from '../../domain/version-cleanup.ts';
+import { publicUrl } from '../../http/public-url.ts';
 import { badRequest } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
@@ -106,10 +106,6 @@ export const versionTools: ToolModule = (server, ctx) => {
       const artifact = await getArtifact(deps.db.db, scope, a.artifact_id, deps.clock.now());
       const preview = await previewVersionCleanup(deps, auth, a.artifact_id, input);
 
-      const [summary] = await toArtifactSummary(deps, scope, [artifact]);
-      if (summary === undefined) throw new Error(`no summary for artifact ${artifact.id}`);
-      const { links } = summary;
-
       const lines: string[] = [
         t('mcp.versions.previewHeader', {
           name: flatten(artifact.name),
@@ -156,7 +152,8 @@ export const versionTools: ToolModule = (server, ctx) => {
       }
 
       if (preview.targets.length > 0) {
-        lines.push(t('mcp.versions.previewDelete', { review: links.review }));
+        const review = publicUrl(deps.config, `/a/${artifact.id}`);
+        lines.push(t('mcp.versions.previewDelete', { review }));
       }
 
       return withMore(lines, 'preview_version_cleanup', preview.next_cursor);
