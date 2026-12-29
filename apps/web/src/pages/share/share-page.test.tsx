@@ -557,6 +557,19 @@ test('a follow-current link switches when a version is published', async () => {
   expect(await screen.findByText(t('web.review.live.switched', { number: 4 }))).toBeInTheDocument();
 });
 
+test('deleting many versions at once reads the link and its threads again only once', async () => {
+  const s = serveShare({ info: pricing(3) });
+  renderRoute('/s/tok');
+  await frameOf(3);
+  await waitFor(() => expect(s.gets('/share/tok/comments')).toBe(1), TIMEOUT);
+  act(() => stream().open());
+  expect(s.gets('/share/tok')).toBe(1);
+
+  for (let n = 1; n <= 100; n++) emit({ type: 'version.deleted', artifact_id: 'art_1', number: n });
+  await waitFor(() => expect(s.gets('/share/tok/comments')).toBe(2), TIMEOUT);
+  expect(s.gets('/share/tok')).toBe(2);
+});
+
 test('a publish while a guest writes waits for Switch', async () => {
   const s = serveShare({ info: pricing(3) });
   localStorage.setItem('pinwall:guest-name', 'Lan');

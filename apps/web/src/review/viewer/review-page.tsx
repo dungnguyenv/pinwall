@@ -38,6 +38,7 @@ import {
 import { ContentFrame } from '../frame/content-frame.tsx';
 import { CUSTOM_WIDTH, clampCustomWidth, type Device, frameBox } from '../frame/device.ts';
 import { type PickedAnchor, useFrameBridge } from '../frame/use-frame-bridge.ts';
+import { useGrouped } from '../live/use-grouped.ts';
 import { useLiveEvents } from '../live/use-live-events.ts';
 import { useFullScreen } from './full-screen.ts';
 import { LiveBanner } from './live-banner.tsx';
@@ -353,6 +354,10 @@ function Review({
   const invalidate = (...keys: (readonly unknown[])[]) => {
     for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
   };
+  const refreshAll = () =>
+    invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope));
+  // Deleting many versions at once sends an event for each; they share one refresh.
+  const refreshAfterDelete = useGrouped(refreshAll);
   const liveStatus = useLiveEvents(backend.eventsPath, {
     onEvent: (e: LiveEvent) => {
       switch (e.type) {
@@ -361,7 +366,7 @@ function Review({
           break;
         case 'version.deleted':
           if (e.number === versionParam) setGoneNumber(e.number);
-          invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope));
+          refreshAfterDelete();
           break;
         case 'artifact.deleted':
           void queryClient.invalidateQueries({ queryKey: qk.artifactLists, refetchType: 'none' });
@@ -371,8 +376,7 @@ function Review({
           c.applyLive(e);
       }
     },
-    onResync: () =>
-      invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope)),
+    onResync: refreshAll,
   });
 
   // Actions, shared by the controls and the keys.

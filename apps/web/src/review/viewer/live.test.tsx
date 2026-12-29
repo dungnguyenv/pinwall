@@ -132,6 +132,27 @@ test('deleting the shown version moves a follower and stops a pinned viewer', as
   expect(await frameOf(3)).toHaveAttribute('src', grantUrl(3));
 });
 
+test('deleting many versions at once reads the artifact, versions and threads again only once', async () => {
+  const numbers = Array.from({ length: 101 }, (_, i) => i + 1);
+  const s = serveReview({ versions: numbers, threads: [threadOn(1, { id: 't1' })] });
+  renderRoute('/a/art_1', { me: reviewer });
+  await frameOf(101);
+  await screen.findByRole('article', { name: 'Comment 1 by Ada' });
+  act(() => stream().open());
+  const paths = ['/artifacts/art_1', '/artifacts/art_1/versions', '/artifacts/art_1/comments'];
+  const before = paths.map((path) => s.gets(path));
+
+  const deleted = numbers.slice(0, 100);
+  for (const n of deleted) s.remove(n);
+  s.threads = [];
+  for (const n of deleted) emit({ type: 'version.deleted', artifact_id: 'art_1', number: n });
+
+  await waitFor(() =>
+    expect(screen.queryByRole('article', { name: 'Comment 1 by Ada' })).not.toBeInTheDocument(),
+  );
+  expect(paths.map((path) => s.gets(path))).toEqual(before.map((reads) => reads + 1));
+});
+
 test('an ended stream resyncs the artifact and threads', async () => {
   // The first reconnect waits its shortest: 800 ms.
   vi.spyOn(Math, 'random').mockReturnValue(0);
