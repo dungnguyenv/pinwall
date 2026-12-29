@@ -504,6 +504,27 @@ test('a version the list has not read offers only the latest', async () => {
   ).toEqual(['The latest version (follows new versions)']);
 });
 
+test('deleting versions in another tab refreshes the open share list once', async () => {
+  const s = serveReview();
+  const shares = serveShares({
+    links: [fx.shareLink({ version: { id: 'ver_1', number: 1 } })],
+  });
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  const dialog = within(await openShare(user));
+  await dialog.findByText('v1', {}, TIMEOUT);
+  const stream = FakeEventSource.instances.at(-1);
+  act(() => stream?.open());
+  shares.links = [];
+  for (const number of [1, 2]) {
+    s.remove(number);
+    const event = { type: 'version.deleted', artifact_id: 'art_1', number };
+    act(() => stream?.emit(event.type, JSON.stringify(event)));
+  }
+  await dialog.findByText(t('web.share.none'), {}, TIMEOUT);
+  expect(dialog.queryByText('v1')).not.toBeInTheDocument();
+  expect(shares.reads).toBe(2);
+});
+
 test('a pinned link keeps the version it was chosen on when the review moves on', async () => {
   const s = serveReview({ versions: [3] });
   const shares = serveShares();

@@ -151,6 +151,7 @@ test('deleting many versions at once reads the artifact, versions and threads ag
     expect(screen.queryByRole('article', { name: 'Comment 1 by Ada' })).not.toBeInTheDocument(),
   );
   expect(paths.map((path) => s.gets(path))).toEqual(before.map((reads) => reads + 1));
+  expect(s.gets('/artifacts/art_1/share-links')).toBe(0);
 });
 
 test('an ended stream resyncs the artifact and threads', async () => {

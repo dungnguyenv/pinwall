@@ -355,7 +355,12 @@ function Review({
     for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
   };
   const refreshAll = () =>
-    invalidate(qk.artifact(artifactId), qk.versions(artifactId), qk.threads(backend.scope));
+    invalidate(
+      qk.artifact(artifactId),
+      qk.versions(artifactId),
+      qk.threads(backend.scope),
+      qk.shareLinks(artifactId),
+    );
   // Deleting many versions at once sends an event for each; they share one refresh.
   const refreshAfterDelete = useGrouped(refreshAll);
   const liveStatus = useLiveEvents(backend.eventsPath, {
