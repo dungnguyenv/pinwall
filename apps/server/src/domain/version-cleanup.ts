@@ -70,7 +70,6 @@ interface TokenPayload {
   scope: ViewerScope;
   role: ProjectRole;
   totalVersions: number;
-  uniqueBlobBytes: number;
   targetVersionIds: readonly string[];
   input: PreviewCleanupInput | ExecuteCleanupInput;
   impactDigest: string;
@@ -93,7 +92,6 @@ function signConfirmationToken(deps: AppDeps, payload: TokenPayload): string {
     artifact.current_version_id,
     artifact.latest_number,
     payload.totalVersions,
-    payload.uniqueBlobBytes,
     payload.targetVersionIds,
     input.allowOpenComments,
     input.allowPinnedShares,
@@ -239,42 +237,6 @@ async function loadImpactSnapshot(
 }
 
 /**
- * Total bytes of stored blobs referenced ONLY by `targetVersionIds` and no other surviving version.
- * Uses a single version-id-bounded subquery (at most `2 * VERSION_CLEANUP_MAX_TARGETS` bind
- * parameters) so versions with up to 10,000 files never exceed SQLite/Postgres parameter limits.
- */
-async function computeUniqueBlobBytes(
-  db: Db,
-  targetVersionIds: readonly string[],
-): Promise<number> {
-  // Selecting only the current version leaves no targets for the IN clauses.
-  if (targetVersionIds.length === 0) return 0;
-  const ids = [...targetVersionIds];
-  const targetShas = db
-    .selectFrom('version_files')
-    .select('sha256')
-    .distinct()
-    .where('version_id', 'in', ids)
-    .as('target_shas');
-  const row = await db
-    .selectFrom(targetShas)
-    .innerJoin('blobs', 'blobs.sha256', 'target_shas.sha256')
-    .select(sql<number>`coalesce(sum(blobs.size), 0)`.as('bytes'))
-    .where(({ exists, not, selectFrom }) =>
-      not(
-        exists(
-          selectFrom('version_files as other_vf')
-            .select(sql.lit(1).as('one'))
-            .whereRef('other_vf.sha256', '=', 'target_shas.sha256')
-            .where('other_vf.version_id', 'not in', ids),
-        ),
-      ),
-    )
-    .executeTakeFirstOrThrow();
-  return Number(row.bytes);
-}
-
-/**
  * Loads the candidate versions for a preview: either explicit numbers (404/410 if missing/deleted)
  * or the surviving versions older than the newest `keepRecent` surviving versions, paginated by
  * version number descending.
@@ -350,7 +312,7 @@ async function selectCandidates(
 /**
  * Strictly read-only preview of deleting historical versions of `artifactId`.
  * Returns the deterministic target batch, protected versions and reasons, impact counts and
- * storage sizes, optional pagination cursor, and an HMAC `confirmation_token` bound to this exact
+ * quota size, optional pagination cursor, and an HMAC `confirmation_token` bound to this exact
  * preview state for atomic execution.
  */
 export async function previewVersionCleanup(
@@ -426,11 +388,9 @@ async function previewIn(
     });
   }
 
-  const uniqueBlobBytes = await computeUniqueBlobBytes(db, targetVersionIds);
   const impact: VersionCleanupImpact = {
     version_count: targets.length,
     quota_bytes: targets.reduce((sum, item) => sum + item.total_bytes, 0),
-    unique_blob_bytes: uniqueBlobBytes,
     open_thread_count: targets.reduce((sum, item) => sum + item.open_thread_count, 0),
     total_thread_count: targets.reduce(
       (sum, item) => sum + item.open_thread_count + item.resolved_thread_count,
@@ -448,7 +408,6 @@ async function previewIn(
     scope,
     role,
     totalVersions,
-    uniqueBlobBytes,
     targetVersionIds,
     input,
     impactDigest: snapshot.digestFor(targetVersionIds),
@@ -548,7 +507,6 @@ export async function executeVersionCleanup(
       scope,
       role,
       totalVersions,
-      uniqueBlobBytes: await computeUniqueBlobBytes(trx, targetIds),
       targetVersionIds: targetIds,
       input,
       impactDigest: snapshot.digestFor(targetIds),

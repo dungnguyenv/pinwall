@@ -56,7 +56,6 @@ function makePreview(
     impact: {
       version_count: sorted.length,
       quota_bytes: sorted.length * 1024,
-      unique_blob_bytes: sorted.length * 512,
       open_thread_count: openThreads,
       total_thread_count: openThreads,
       active_pinned_share_count: activePinnedShares,
@@ -300,4 +299,27 @@ test('navigates back to the latest version when the currently viewed historical 
     await within(dialog).findByRole('button', { name: 'Delete 1 version' }, TIMEOUT),
   );
   await waitFor(() => expect(router.state.location.pathname).toBe('/a/art_1'), TIMEOUT);
+});
+
+test.each([
+  [
+    'a storage limit',
+    { bytes: 1_000_000, artifacts: null },
+    'Deleting these versions frees 2 kB of quota.',
+  ],
+  ['no storage limit', { bytes: null, artifacts: null }, 'Total size of these versions: 2 kB.'],
+  ['no quota at all', undefined, 'Total size of these versions: 2 kB.'],
+])('with %s, the confirmation says so', async (_name, limits, text) => {
+  serveReview({ versions: [3, 2, 1] });
+  server.use(
+    http.post(`${API}/artifacts/art_1/versions/cleanup-preview`, () =>
+      HttpResponse.json(makePreview([2, 1])),
+    ),
+  );
+  const { user } = renderRoute('/a/art_1', { me: { ...reviewer, limits } });
+  const dialog = await openManageDialog(user);
+  await user.click(within(dialog).getByRole('checkbox', { name: /v2/i }));
+  await user.click(within(dialog).getByRole('checkbox', { name: /v1/i }));
+  await user.click(within(dialog).getByRole('button', { name: 'Review deletion (2)' }));
+  expect(await within(dialog).findByText(text, {}, TIMEOUT)).toBeInTheDocument();
 });

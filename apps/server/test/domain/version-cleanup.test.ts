@@ -144,9 +144,6 @@ describe.each(dialects)('version cleanup domain on %s', (dialect) => {
     expect(preview.protected).toEqual([]);
     expect(preview.impact.version_count).toBe(2);
     expect(preview.impact.quota_bytes).toBe(v1.version.total_bytes + v2.version.total_bytes);
-    expect(preview.impact.unique_blob_bytes).toBe(
-      Buffer.byteLength('<p>v1 unique</p>') + Buffer.byteLength('<p>v2 unique</p>'),
-    );
     expect(preview.impact.open_thread_count).toBe(0);
     expect(preview.impact.total_thread_count).toBe(1);
     expect(preview.impact.active_pinned_share_count).toBe(0);
@@ -411,24 +408,6 @@ describe.each(dialects)('version cleanup domain on %s', (dialect) => {
     expect(await blobState(ctx.deps, sha('first'))).toEqual({ row: true, object: true });
   });
 
-  test('refuses a preview when another artifact starts using the same files', async () => {
-    const v1 = await publish({ 'index.html': 'shared later' });
-    await publish({ 'index.html': 'current' }, v1);
-    const auth = asUser(publisher.user);
-    const batch = { numbers: [1], allowOpenComments: false, allowPinnedShares: false };
-    const preview = await previewVersionCleanup(ctx.deps, auth, v1.artifact.id, {
-      mode: 'versions',
-      ...batch,
-    });
-    await publish({ 'index.html': 'shared later' });
-    await expect(
-      executeVersionCleanup(ctx.deps, auth, v1.artifact.id, {
-        ...batch,
-        confirmationToken: preview.confirmation_token,
-      }),
-    ).rejects.toMatchObject({ status: 409 });
-  });
-
   test('only one concurrent execution can commit the same batch', async () => {
     const v1 = await publish({ 'index.html': 'one' });
     const v2 = await publish({ 'index.html': 'two' }, v1);
@@ -673,42 +652,29 @@ describe.each(dialects)('version cleanup domain on %s', (dialect) => {
     expect(surviving.map((r) => r.number)).toEqual([1, 2, 3]);
   });
 
-  test('computes unique_blob_bytes without expanding every file sha into an IN parameter list', async () => {
-    const shared = '/* shared */';
-    const v1 = await publish({ 'index.html': '<p>v1</p>', 'shared.css': shared });
-    await publish({ 'index.html': '<p>v2</p>', 'shared.css': shared }, v1);
+  test("another person's copy of a file neither shows in a preview nor makes it stale", async () => {
+    const html = '<p>v1 guessed</p>';
+    const v1 = await publish({ 'index.html': html });
+    await publish({ 'index.html': '<p>v2</p>' }, v1);
+    const read = () =>
+      previewVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
+        mode: 'versions',
+        numbers: [1],
+        allowOpenComments: false,
+        allowPinnedShares: false,
+      });
+    const before = await read();
 
-    // Attach 33,000 unique blobs (> SQLite's 32,766 bind-parameter limit) to v1.
-    const EXTRA = 33_000;
-    const now = clock.now();
-    await ctx.deps.db.db.transaction().execute(async (trx) => {
-      const CHUNK = 500;
-      for (let offset = 0; offset < EXTRA; offset += CHUNK) {
-        const end = Math.min(EXTRA, offset + CHUNK);
-        const blobRows = [];
-        const fileRows = [];
-        for (let i = offset; i < end; i++) {
-          const digest = i.toString(16).padStart(64, '0');
-          blobRows.push({ sha256: digest, size: 10, created_at: now });
-          fileRows.push({
-            version_id: v1.version.id,
-            path: `f/${i}.txt`,
-            sha256: digest,
-            size: 10,
-            content_type: 'text/plain',
-          });
-        }
-        await trx.insertInto('blobs').values(blobRows).execute();
-        await trx.insertInto('version_files').values(fileRows).execute();
-      }
-    });
+    const other = await createSignedInUser(ctx, { kind: 'oidc', name: 'Other' });
+    await publishFiles(ctx, other.user, { 'index.html': html });
 
-    const preview = await previewVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
-      mode: 'versions',
+    expect(await read()).toEqual(before);
+    const result = await executeVersionCleanup(ctx.deps, asUser(publisher.user), v1.artifact.id, {
       numbers: [1],
       allowOpenComments: false,
       allowPinnedShares: false,
+      confirmationToken: before.confirmation_token,
     });
-    expect(preview.impact.unique_blob_bytes).toBe(Buffer.byteLength('<p>v1</p>') + EXTRA * 10);
+    expect(result.deleted_numbers).toEqual([1]);
   });
 });

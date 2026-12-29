@@ -175,7 +175,7 @@ const cleanupPreviewRoute = createRoute({
   tags: ['versions'],
   summary: 'Preview deleting historical versions',
   description:
-    'Read-only preview of deleting explicit historical version numbers or keeping the newest `keep_recent` surviving versions. Returns the exact targets, protected versions and reasons, quota and unique blob sizes, comment and pinned share-link counts, and a `confirmation_token` bound to this state.',
+    'Read-only preview of deleting explicit historical version numbers or keeping the newest `keep_recent` surviving versions. Returns the exact targets, protected versions and reasons, quota size, comment and pinned share-link counts, and a `confirmation_token` bound to this state.',
   middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   security,
   request: {

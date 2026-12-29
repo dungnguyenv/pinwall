@@ -11,6 +11,7 @@ import {
   type VersionList,
   type VersionSummary,
 } from '../../api/dto.ts';
+import { useMe } from '../../api/session.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
 import {
   bulkDeleteVersions,
@@ -50,6 +51,8 @@ export function ManageVersionsDialog({
   const queryClient = useQueryClient();
   const goTo = useGoTo();
   const rights = useArtifactRights(artifact);
+  // Only someone with a storage limit has quota to free; personal mode sends `limits` without one.
+  const hasQuota = useMe().data?.limits?.bytes != null;
 
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [preview, setPreview] = useState<VersionCleanupPreview | null>(null);
@@ -229,9 +232,8 @@ export function ManageVersionsDialog({
               })}
             </p>
             <p className="mt-1 text-fg-muted">
-              {t('web.versionsManage.confirmStorage', {
-                quota: formatBytes(preview.impact.quota_bytes),
-                unique: formatBytes(preview.impact.unique_blob_bytes),
+              {t(hasQuota ? 'web.versionsManage.confirmQuota' : 'web.versionsManage.confirmSize', {
+                size: formatBytes(preview.impact.quota_bytes),
               })}
             </p>
             {preview.impact.total_thread_count > 0 ? (

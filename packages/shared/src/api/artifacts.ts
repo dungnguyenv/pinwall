@@ -212,7 +212,6 @@ export type VersionCleanupProtected = z.infer<typeof VersionCleanupProtected>;
 export const VersionCleanupImpact = z.object({
   version_count: z.number().int(),
   quota_bytes: z.number().int(),
-  unique_blob_bytes: z.number().int(),
   open_thread_count: z.number().int(),
   total_thread_count: z.number().int(),
   active_pinned_share_count: z.number().int(),
