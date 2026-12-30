@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ExternalAction,
   ExternalActionView,
+  ExternalLinks,
   isWebhookAction,
   RunArtifactActionRequest,
   WebhookList,
@@ -30,6 +31,20 @@ describe('ExternalAction', () => {
   test('isWebhookAction tells the two apart', () => {
     expect(isWebhookAction({ label: 'Go', webhook: 'a' })).toBe(true);
     expect(isWebhookAction({ label: 'Go', url: 'https://x.test' })).toBe(false);
+  });
+});
+
+describe('ExternalLinks', () => {
+  const link = (n: number) => ({ label: `Link ${n}`, url: `https://x.test/${n}` });
+
+  test('takes up to 10 links and keeps their order', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => link(10 - i));
+    expect(ExternalLinks.parse(ten)).toEqual(ten);
+    expect(ExternalLinks.safeParse([...ten, link(11)]).success).toBe(false);
+  });
+
+  test('refuses a webhook', () => {
+    expect(ExternalLinks.safeParse([link(1), { label: 'Go', webhook: 'a' }]).success).toBe(false);
   });
 });
 

@@ -63,7 +63,7 @@ A refusal says what to do next. Mind these:
   the files with `create_download_session` into an empty folder; never unpack over your work.
 - **Without a shell:** find the text with `read_file` (a range, or `find`), then call
   `edit_artifact` with `expected_version_id` and every change as `replace`, `write` or `delete`.
-- `set_external_action` sets or removes the review page's button, only when asked.
+- Only if asked: `set_external_action` (page button), `set_external_links` (its links).
 
 ## 5. Report
 

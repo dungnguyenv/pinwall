@@ -216,6 +216,8 @@ export interface ArtifactsTable {
   folder_id: string | null;
   /** The configured action as JSON, or null for artifacts without one. */
   external_action: Generated<string | null>;
+  /** The links beside the action as a JSON list, in order, or null when there are none. */
+  external_links: Generated<string | null>;
 }
 
 export interface ArtifactTagsTable {

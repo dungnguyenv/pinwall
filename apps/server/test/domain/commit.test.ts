@@ -100,6 +100,7 @@ describe.each(dialects)('version commit on %s', (dialect) => {
       updated_at: T,
       folder_id: null,
       external_action: null,
+      external_links: null,
     });
     expect(version).toEqual({
       id: expect.stringMatching(/^ver_[0-9a-z]{20}$/),

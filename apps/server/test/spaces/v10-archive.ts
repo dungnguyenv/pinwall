@@ -23,6 +23,7 @@ const SPACES: Added = {
 const FOLDERS: Added = { tables: ['folders'], columns: { artifacts: ['folder_id'] } };
 const SAVED_SHARES: Added = { tables: ['saved_shares'], columns: {} };
 const ARTIFACT_ACTION: Added = { tables: [], columns: { artifacts: ['external_action'] } };
+const ARTIFACT_LINKS: Added = { tables: [], columns: { artifacts: ['external_links'] } };
 
 /**
  * `buf` made into what an older Pinwall wrote: without what `added` brought, the migrations up to
@@ -85,7 +86,7 @@ async function olderArchive(
 export function toV10Archive(buf: Buffer): Promise<Buffer> {
   return olderArchive(
     buf,
-    [SPACES, FOLDERS, SAVED_SHARES, ARTIFACT_ACTION],
+    [SPACES, FOLDERS, SAVED_SHARES, ARTIFACT_ACTION, ARTIFACT_LINKS],
     ['0001_initial', '0002_publishing'],
   );
 }
@@ -97,7 +98,7 @@ export function toV10Archive(buf: Buffer): Promise<Buffer> {
 export function toV14Archive(buf: Buffer): Promise<Buffer> {
   return olderArchive(
     buf,
-    [FOLDERS, SAVED_SHARES, ARTIFACT_ACTION],
+    [FOLDERS, SAVED_SHARES, ARTIFACT_ACTION, ARTIFACT_LINKS],
     ['0001_initial', '0002_publishing', '0003_spaces', '0004_everyone'],
   );
 }

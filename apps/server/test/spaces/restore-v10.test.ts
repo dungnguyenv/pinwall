@@ -24,7 +24,7 @@ function asV14(dump: Dump): Partial<Dump> {
   return {
     ...rest,
     artifacts: rest.artifacts.map((row) => {
-      const { folder_id, external_action, ...v14 } = row as Record<string, unknown>;
+      const { folder_id, external_action, external_links, ...v14 } = row as Record<string, unknown>;
       return v14;
     }),
   };
@@ -155,10 +155,12 @@ describe.each(dialects)('restore of older archives on %s', (dialect) => {
       expect(await db.selectFrom('saved_shares').selectAll().execute()).toEqual([]);
       const artifacts = await db
         .selectFrom('artifacts')
-        .select(['folder_id', 'external_action'])
+        .select(['folder_id', 'external_action', 'external_links'])
         .execute();
       expect(artifacts.length).toBeGreaterThan(0);
-      expect(artifacts).toEqual(artifacts.map(() => ({ folder_id: null, external_action: null })));
+      expect(artifacts).toEqual(
+        artifacts.map(() => ({ folder_id: null, external_action: null, external_links: null })),
+      );
       expect(asV14(await dumpLogical(dst.deps))).toEqual(asV14(await dumpLogical(src.deps)));
     },
     RESTORE_TIMEOUT_MS,

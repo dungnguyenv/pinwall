@@ -51,6 +51,8 @@ export type VersionFileList = z.infer<typeof VersionFileList>;
 
 export const EXTERNAL_ACTION_LABEL_MAX = 64;
 export const EXTERNAL_ACTION_URL_MAX = 2048;
+/** How many links an artifact holds beside its external action. */
+export const EXTERNAL_LINKS_MAX = 10;
 
 export const ExternalActionUrl = wellFormed(z.string().trim().max(EXTERNAL_ACTION_URL_MAX)).refine(
   (text) => {
@@ -74,6 +76,10 @@ export const ExternalLinkAction = z.strictObject({
   url: ExternalActionUrl,
 });
 export type ExternalLinkAction = z.infer<typeof ExternalLinkAction>;
+
+/** The links an artifact has beside its external action, in the order they show. */
+export const ExternalLinks = z.array(ExternalLinkAction).max(EXTERNAL_LINKS_MAX);
+export type ExternalLinks = z.infer<typeof ExternalLinks>;
 
 /** A call to a webhook the admin configured, by name; the server never stores its URL here. */
 export const ExternalWebhookAction = z.strictObject({
@@ -137,6 +143,8 @@ export const ArtifactSummary = z.object({
   /** The folder of the project the artifact is in; `null` at the top of the project. */
   folder: z.object({ id: z.string(), name: z.string() }).nullable(),
   external_action: ExternalActionView.optional(),
+  /** Links beside the action, which may be a link as well; absent when there are none. */
+  external_links: ExternalLinks.optional(),
   /**
    * Whether the caller may rename, retag, move or delete the artifact. Sent only in `personal`
    * mode.
@@ -151,7 +159,8 @@ export type ArtifactList = z.infer<typeof ArtifactList>;
 /**
  * Only the fields given change; `tags` replaces the whole set. `folder_id` puts the artifact in a
  * folder of its project (after a move, of the new one); `null` takes it out, to the top of the
- * project.
+ * project. `external_links` replaces the whole list, `[]` clearing it, and neither it nor
+ * `external_action` ever changes the other.
  */
 export const UpdateArtifactRequest = z.object({
   name: wellFormed(z.string().trim().min(1).max(200)).optional(),
@@ -159,6 +168,7 @@ export const UpdateArtifactRequest = z.object({
   tags: z.array(wellFormed(z.string())).max(20).optional(),
   folder_id: z.string().min(1).max(100).nullable().optional(),
   external_action: ExternalActionInput.nullable().optional(),
+  external_links: ExternalLinks.optional(),
 });
 export type UpdateArtifactRequest = z.infer<typeof UpdateArtifactRequest>;
 

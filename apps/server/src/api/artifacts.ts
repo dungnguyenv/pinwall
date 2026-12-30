@@ -24,7 +24,7 @@ import {
 } from '../domain/artifacts.ts';
 import { countOpenThreads } from '../domain/comments.ts';
 import { deleteArtifact } from '../domain/deletion.ts';
-import { parseExternalAction } from '../domain/external-action.ts';
+import { parseExternalAction, parseExternalLinks } from '../domain/external-action.ts';
 import { getFolderNames } from '../domain/folders.ts';
 import { countActiveShareLinks } from '../domain/shares.ts';
 import { can, type ProjectRole, rolesIn, type Scope, scopeOf, seesAll } from '../domain/spaces.ts';
@@ -126,7 +126,7 @@ const patchRoute = createRoute({
   tags: ['artifacts'],
   summary: 'Update artifact details',
   description:
-    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. `external_action` sets the review button: a label with either an HTTP(S) `url` or the `webhook` name of a webhook this Pinwall is configured with, which in personal mode must also be one the project owner may use (400 otherwise); `null` removes it; the `available` of a webhook action, as an artifact lists it, is read-only: it may be sent back and is ignored. These fields are editable by anyone signed in in team mode; in personal mode, by the project's owner or the editor who published the artifact.",
+    "Only the fields given change, together or not at all. `tags` replaces the whole set; tags are lowercased and trimmed, with at most 20 of 1 to 40 characters. `project_id` moves the artifact to another project, which must not be archived; without `folder_id` it lands at the top of that project. `folder_id` puts the artifact in a folder of its project (of the new one, with `project_id`), and `null` takes it out, to the top of the project. `external_action` sets the review button: a label with either an HTTP(S) `url` or the `webhook` name of a webhook this Pinwall is configured with, which in personal mode must also be one the project owner may use (400 otherwise); `null` removes it; the `available` of a webhook action, as an artifact lists it, is read-only: it may be sent back and is ignored. `external_links` replaces the whole list of links shown beside that button, at most 10, each a label with an HTTP(S) `url`; `[]` removes them all. Neither of the two changes the other. These fields are editable by anyone signed in in team mode; in personal mode, by the project's owner or the editor who published the artifact.",
   middleware: [requireAuth, jsonBodyLimit] as MiddlewareHandler<AppEnv>[],
   security,
   request: {
@@ -219,6 +219,7 @@ export async function toArtifactSummary(
     const current =
       row.current_version_id === null ? undefined : versions.get(row.current_version_id);
     const externalAction = readExternalAction(row.external_action, webhooks.get(row.project_id));
+    const externalLinks = parseExternalLinks(row.external_links);
     return {
       id: row.id,
       project_id: row.project_id,
@@ -237,6 +238,7 @@ export async function toArtifactSummary(
       updated_at: row.updated_at,
       folder: row.folder_id === null ? null : (folders.get(row.folder_id) ?? null),
       ...(externalAction === undefined ? {} : { external_action: externalAction }),
+      ...(externalLinks.length === 0 ? {} : { external_links: externalLinks }),
       links: {
         review: publicUrl(deps.config, `/a/${row.id}`),
         raw: publicUrl(deps.config, `/a/${row.id}/raw`),
@@ -341,6 +343,7 @@ export function registerArtifactRoutes(api: OpenAPIHono<AppEnv>): void {
       ...(body.tags === undefined ? {} : { tags: body.tags }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
       ...(body.external_action === undefined ? {} : { externalAction: body.external_action }),
+      ...(body.external_links === undefined ? {} : { externalLinks: body.external_links }),
     });
     return c.json(await summarize(deps, scope, row), 200, noStore);
   });

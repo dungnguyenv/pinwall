@@ -141,7 +141,7 @@ test('the menu lists its items in order, with Full screen and the shortcuts work
     'Keyboard shortcuts',
     'Move…',
     'Edit tags…',
-    'Configure external action…',
+    'Links…',
     'Restore v1 as the current version',
     'Delete v1…',
     'Delete artifact…',
@@ -209,7 +209,7 @@ test('a member who is not the publisher viewing the current version gets no vers
     'Keyboard shortcuts',
     'Move…',
     'Edit tags…',
-    'Configure external action…',
+    'Links…',
   ]);
   expect(within(menu).getAllByRole('separator')).toHaveLength(1);
 });
@@ -434,6 +434,126 @@ function withAction(s: ReturnType<typeof serveReview>, action: ArtifactSummary['
   s.artifact = { ...s.artifact, external_action: action };
 }
 
+const DOC = { label: 'Design doc', url: 'https://docs.example.test/d/42' };
+const DASH = { label: 'Dashboard', url: 'https://grafana.example.test/d/7' };
+const BOARD = { label: 'Open board', url: 'https://example.com/board' };
+const HOOK = { label: 'Request update', webhook: 'multica', available: true };
+
+/** Gives `art_1` links beside its action, as the artifact route answers them. */
+function withLinks(s: ReturnType<typeof serveReview>, links: ArtifactSummary['external_links']) {
+  s.artifact = { ...s.artifact, external_links: links };
+}
+
+/** What a link of the bar or of a menu is: where it goes, and that it opens apart from Pinwall. */
+function expectLink(element: HTMLElement, { url }: { url: string }) {
+  expect(element.tagName).toBe('A');
+  expect(element).toHaveAttribute('href', url);
+  expect(element).toHaveAttribute('target', '_blank');
+  expect(element).toHaveAttribute('rel', 'noopener noreferrer');
+}
+
+test('one link shows as a button, whichever field holds it', async () => {
+  const s = serveReview();
+  withLinks(s, [DOC]);
+  renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  expectLink(await screen.findByRole('link', { name: 'Design doc' }, TIMEOUT), DOC);
+  expect(screen.queryByRole('button', { name: 'Links' })).not.toBeInTheDocument();
+});
+
+test("several links go into a Links menu, the action's first", async () => {
+  const s = serveReview();
+  withAction(s, BOARD);
+  withLinks(s, [DOC, DASH]);
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  const button = await screen.findByRole('button', { name: 'Links' }, TIMEOUT);
+  expect(screen.queryByRole('link', { name: 'Open board' })).not.toBeInTheDocument();
+  await user.click(button);
+  const items = within(await screen.findByRole('menu', {}, TIMEOUT)).getAllByRole('menuitem');
+  expect(items.map(labelOf)).toEqual(['Open board', 'Design doc', 'Dashboard']);
+  for (const [i, link] of [BOARD, DOC, DASH].entries()) expectLink(items[i] as HTMLElement, link);
+});
+
+test('the Links menu works from the keyboard', async () => {
+  const s = serveReview();
+  withLinks(s, [DOC, DASH]);
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  const button = await screen.findByRole('button', { name: 'Links' }, TIMEOUT);
+  act(() => button.focus());
+  await user.keyboard('{Enter}');
+  const menu = await screen.findByRole('menu', {}, TIMEOUT);
+  await waitFor(() =>
+    expect(within(menu).getByRole('menuitem', { name: 'Design doc' })).toHaveFocus(),
+  );
+  await user.keyboard('{ArrowDown}');
+  expect(within(menu).getByRole('menuitem', { name: 'Dashboard' })).toHaveFocus();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument(), TIMEOUT);
+  expect(button).toHaveFocus();
+});
+
+test('several links sit beside the webhook button', async () => {
+  const s = serveReview();
+  withAction(s, HOOK);
+  withLinks(s, [DOC, DASH]);
+  renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  expect(await screen.findByRole('button', { name: 'Links' }, TIMEOUT)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Request update' })).toBeEnabled();
+});
+
+test('beside links, an unavailable webhook says its name and why it does nothing', async () => {
+  const s = serveReview();
+  withAction(s, { ...HOOK, available: false });
+  withLinks(s, [DOC]);
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  await user.hover(await screen.findByRole('button', { name: 'Request update' }, TIMEOUT));
+  const tooltip = await screen.findByRole('tooltip', {}, TIMEOUT);
+  expect(tooltip).toHaveTextContent('Request update');
+  expect(tooltip).toHaveTextContent(t('web.webhookRun.unavailable'));
+});
+
+test('one link sits beside the webhook button', async () => {
+  const s = serveReview();
+  withAction(s, HOOK);
+  withLinks(s, [DOC]);
+  renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  expectLink(await screen.findByRole('link', { name: 'Design doc' }, TIMEOUT), DOC);
+  expect(screen.getByRole('button', { name: 'Request update' })).toBeEnabled();
+});
+
+test('the phone menu lists the links, then the webhook', async () => {
+  setViewport(360);
+  const s = serveReview();
+  withAction(s, HOOK);
+  withLinks(s, [DOC, DASH]);
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+
+  const items = within(await openMenu(user)).getAllByRole('menuitem');
+  expect(items.map(labelOf).slice(0, 7)).toEqual([
+    'Open raw page',
+    'Copy review link',
+    'Copy raw link',
+    'Design doc',
+    'Dashboard',
+    'Request update',
+    'Compare',
+  ]);
+  expectLink(items[3] as HTMLElement, DOC);
+  expectLink(items[4] as HTMLElement, DASH);
+});
+
 test('the top bar shows a link action as a link', async () => {
   const s = serveReview();
   withAction(s, { label: 'Open board', url: 'https://example.com/board' });
@@ -496,6 +616,34 @@ test('pressing a webhook action confirms, then sends the shown version', async (
   expect(await screen.findByText('Request update sent.', {}, TIMEOUT)).toBeInTheDocument();
   expect(bodies).toEqual([{ version_id: 'ver_2', idempotency_key: expect.any(String) }]);
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(), TIMEOUT);
+});
+
+test('the menu names the webhook when there is one to offer or to take off', async () => {
+  const s = serveReview();
+  server.use(
+    http.get(`${API}/webhooks`, () =>
+      HttpResponse.json({ items: [{ name: 'multica', title: 'Multica' }] }),
+    ),
+  );
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  // Opening a review page does not ask for them; opening its menu does.
+  expect(s.gets('/webhooks')).toBe(0);
+  const menu = await openMenu(user);
+  await user.click(
+    await within(menu).findByRole('menuitem', { name: 'Links and webhook…' }, TIMEOUT),
+  );
+  expect(await screen.findByRole('dialog', { name: 'Links and webhook' }, TIMEOUT)).toBeVisible();
+  expect(s.gets('/webhooks')).toBe(1);
+});
+
+test('the menu names the webhook of the action even with none in scope', async () => {
+  const s = serveReview();
+  withAction(s, { ...HOOK, available: false });
+  const { user } = renderRoute('/a/art_1', { me: reviewer });
+  await screen.findByTitle('Pricing, v3', {}, TIMEOUT);
+  const menu = await openMenu(user);
+  expect(within(menu).getByRole('menuitem', { name: 'Links and webhook…' })).toBeVisible();
 });
 
 test('the phone menu offers the webhook action', async () => {

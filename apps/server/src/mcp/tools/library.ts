@@ -28,7 +28,7 @@ import { badRequest, notFound } from '../../lib/errors.ts';
 import { t } from '../../lib/i18n.ts';
 import { webhooksInScope } from '../../webhooks/scope.ts';
 import { DESCRIPTIONS, FIELDS } from '../descriptions.ts';
-import { describeAction, flatten, formatBytes, withMore } from '../format.ts';
+import { describeAction, describeLinks, flatten, formatBytes, withMore } from '../format.ts';
 import { authoringNotes } from '../notes.ts';
 import { runTool } from '../results.ts';
 import type { ToolModule } from '../server.ts';
@@ -530,6 +530,9 @@ export const libraryTools: ToolModule = (server, ctx) => {
           : [
               t('mcp.artifact.externalAction', { action: describeAction(summary.external_action) }),
             ]),
+        ...(summary.external_links === undefined
+          ? []
+          : [t('mcp.artifact.externalLinks'), ...describeLinks(summary.external_links)]),
         t('mcp.artifact.versions'),
         ...versions.map(versionLine),
         ...(page.nextCursor === null ? [] : [t('mcp.artifact.olderVersions')]),
