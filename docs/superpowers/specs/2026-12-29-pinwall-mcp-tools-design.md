@@ -47,7 +47,7 @@ page, the standalone view or agents; streaming or calls over 30 seconds; MCP res
 sampling or form elicitation; sending the viewer's email; an admin UI for editing the
 configuration.
 
-## 3. Approach **(proposal)**
+## 3. Approach **(agreed)**
 
 Pinwall's server calls the runtime, not the browser. The page asks the viewer, the viewer asks
 Pinwall's server, and the server checks everything, mints the token and makes the MCP call. The
@@ -219,7 +219,10 @@ an agent publishing often does not cause a stream of dialogs.
 
 ### 7.2 The dialog
 
-In Pinwall's UI, never inside the page:
+A page decides when it calls a tool, so it could make a dialog appear just as the viewer clicks and
+get an accidental **Allow**. The call therefore first shows a bar in Pinwall's UI, like the connect
+bar (§8.2): "This page wants to use your accounts" with **Review**. The dialog opens only when the
+viewer presses it, in Pinwall's UI, never inside the page:
 
 > **This page wants to use your accounts**
 > *Artifact name*, published by *Publisher name*, wants to call these tools as you:
@@ -235,21 +238,22 @@ as them and send it out, with no token leaking. The admin docs say to allow only
 may be shown to page scripts.
 
 - The publisher by name, never email. **Allow** grants all declared, allowed tools at once.
-- Calls wait while the dialog is open (at most 8) and then go through every check again.
+- Calls wait while the bar or dialog is open (at most 8) and then go through every check again.
 - `POST /api/v1/artifacts/{id}/grants` with `{ version_id, offer }`. The server works out the
   tools itself; `offer` is a hash of what the dialog showed, and a mismatch answers 409
   `offer_changed` so nobody grants what they did not see.
 
 ### 7.3 Storing and revoking **(proposal)**
 
-Migration `0008`, table `artifact_grants`: `user_id`, `artifact_id` (both cascade), `capability`
-(`mcp:<server>/<tool>`), `publisher_id`, `created_at`; primary key
-`(user_id, artifact_id, capability)`.
+A migration with the next free number, table `artifact_grants`: `user_id`, `artifact_id` (both
+cascade), `capability` (`mcp:<server>/<tool>`), `publisher_id`, `created_at`; primary key
+`(user_id, artifact_id, capability, publisher_id)`, so a viewer who allowed two publishers taking
+turns is not asked again at each turn.
 
 - A grant covers a call when the capability matches and `publisher_id` is the calling version's
   `created_by`. A deleted publisher never matches.
 - Admin changes to a tool's configuration keep existing grants: the admin is trusted, and the dialog
-  tells the viewer so (§7.2). **(proposal)**
+  tells the viewer so (§7.2). **(agreed)**
 - Older versions call tools under the same rule, since comparing versions is part of review.
   **(proposal;** latest-only is simpler**)**
 - #46 can store its grants in the same table.
@@ -270,13 +274,14 @@ A reads B's data. What matters is who *finished*, not who started.
 flow, not a new token or the user id (Appendix A). Only Pinwall's server has that token, and Pinwall
 already knows who is in the browser. So the way back goes through Pinwall.
 
-### 8.1 Finishing the connection **(proposal)**
+### 8.1 Finishing the connection **(agreed)**
 
 Only for a server with `connect_complete_url`:
 
 1. On `-32042`, Pinwall keeps the token it just sent, for that viewer and server, encrypted with a
    key derived from `PINWALL_SECRET_KEY`, for 10 minutes (the runtime's connect window), in a small
-   table `mcp_pending_connects` so any replica can finish. A newer one replaces it.
+   table `mcp_pending_connects` so any replica can finish. A newer one replaces it. The table is
+   left out of backups.
 2. The runtime's return URL is Pinwall's `GET /viewer-tokens/return/{server}`.
 3. There, Pinwall requires its normal sign-in, takes **that person's** kept token for the server,
    and deletes it.
@@ -324,7 +329,8 @@ authenticates the person itself).
   completion function, what to check when every token is refused; read-only tools and scopes; the
   residual risk). The meta tag in `docs/authoring.md` and the agent skill. Strings in `en.json` and
   `zh-Hans.json`. `CHANGELOG.md`.
-- Delivery: one pull request or two (server; web app), as the owner prefers.
+- Delivery: two pull requests. First, calls and approval (§4 to §7, §9, and §8.2 without a
+  completion URL); then connecting accounts (§8.1).
 
 ## 11. Tests
 
@@ -334,7 +340,7 @@ Beyond the usual coverage of configuration, routes and UI:
 - Checks run in order, and nothing reaches the runtime before all pass.
 - The token's claims and lifetime, verified with a standard verifier against the published keys.
 - A refused runtime answer and a policy refusal are reported as setup problems.
-- Grants: same publisher's next version passes, another publisher's asks again, a stale `offer` is refused, revoke stops calls.
+- Grants: same publisher's next version passes, another publisher's asks again, publishers taking turns are asked once each, the dialog opens only from the bar, a stale `offer` is refused, revoke stops calls.
 - Connecting: the way back sends only the signed-in person's own token, once, within 10 minutes;
   a person without one gets "start again" and nothing is sent.
 - In a real browser: a result reaches only the document that asked, including when the frame
