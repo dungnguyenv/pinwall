@@ -7,6 +7,7 @@ import type { VersionFileRow, VersionRow } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
 import { loggablePath } from '../http/logging.ts';
 import { AppError } from '../lib/errors.ts';
+import { mcpKeyFor } from '../mcp-tools/tools.ts';
 import { RESERVED_DIR } from '../publish/paths.ts';
 import { type ContentErrorKind, renderContentErrorPage } from './error-page.ts';
 import { contentBaseUrl, contentUrl, type ResolvedGrant, resolveGrant } from './grants.ts';
@@ -456,7 +457,8 @@ async function servePage(
           : stored;
     }
     if (o.transform !== undefined) {
-      body = await o.transform(body, { grant, version, path: file.path, baseUrl });
+      const mcpKey = mcpKeyFor(deps.config, grant, version);
+      body = await o.transform(body, { grant, version, path: file.path, baseUrl, mcpKey });
     }
   } catch (error) {
     giveBack();

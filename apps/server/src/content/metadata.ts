@@ -1,3 +1,4 @@
+import { MAX_DECLARED_MCP_TOOLS, MCP_TOOLS_META_NAME, parseMcpToolName } from '@pinwall/shared';
 import { Parser } from 'htmlparser2';
 import MarkdownIt, { type Token } from 'markdown-it';
 import type { AppDeps } from '../deps.ts';
@@ -33,7 +34,7 @@ export const SCAN_BUDGET_BYTES = 20_000_000;
 export const HTML_MAX_ATTRIBUTES = 1_000;
 
 export interface PublishWarning {
-  code: 'root_absolute_url';
+  code: 'root_absolute_url' | 'mcp_tool_ignored';
   file: string;
   url: string;
   message: string;
@@ -45,6 +46,11 @@ export interface VersionMetadata {
   thumbnailPath: string | null;
   text: string;
   warnings: PublishWarning[];
+  /**
+   * The MCP tools the entry page declares in `<meta name="pinwall:mcp-tools">`, as
+   * `mcp__<server>__<tool>`, each once, at most `MAX_DECLARED_MCP_TOOLS`.
+   */
+  mcpTools: string[];
 }
 
 /** A file of a version as extraction sees it. */
@@ -172,13 +178,37 @@ export async function extractMetadata(
     }
   }
 
+  const mcpTools = declaredMcpTools(probe.mcpTools, entryPath, warnings);
   return {
     title: probe.title ?? probe.heading,
     themeColor: probe.themeColor,
     thumbnailPath: probe.thumbnail(entryPath, byPath),
     text: sink.text,
     warnings: warnings.list,
+    mcpTools,
   };
+}
+
+/**
+ * The tools of a `pinwall:mcp-tools` content, split on whitespace: each well-formed name once,
+ * in order, up to `MAX_DECLARED_MCP_TOOLS`. Every other name is dropped with a warning.
+ */
+function declaredMcpTools(
+  content: string | null,
+  entryPath: string,
+  warnings: WarningCollector,
+): string[] {
+  if (content === null) return [];
+  const tools: string[] = [];
+  for (const name of content.split(/[\t\n\f\r ]+/)) {
+    if (name === '' || tools.includes(name)) continue;
+    if (parseMcpToolName(name) !== null && tools.length < MAX_DECLARED_MCP_TOOLS) {
+      tools.push(name);
+    } else {
+      warnings.mcpToolIgnored(entryPath, name);
+    }
+  }
+  return tools;
 }
 
 /**
@@ -413,6 +443,22 @@ class WarningCollector {
       message: t('publish.warning.rootAbsolute', { file: quotePath(file), url: quotePath(shown) }),
     });
   }
+
+  /** Warns that `name` in the entry page's `pinwall:mcp-tools` was not kept. */
+  mcpToolIgnored(file: string, name: string): void {
+    if (this.full) return;
+    const shown = quotePath(name, WARNING_URL_MAX);
+    this.list.push({
+      code: 'mcp_tool_ignored',
+      file,
+      url: shown,
+      message: t('publish.warning.mcpToolIgnored', {
+        file: quotePath(file),
+        name: shown,
+        max: MAX_DECLARED_MCP_TOOLS,
+      }),
+    });
+  }
 }
 
 /** What only the entry page tells: its title, theme color and the images that may be its thumbnail. */
@@ -423,6 +469,8 @@ class EntryProbe {
   heading: string | null = null;
   themeColor: string | null = null;
   themeColorSeen = false;
+  /** The content of the first `<meta name="pinwall:mcp-tools">`, if any. */
+  mcpTools: string | null = null;
   readonly ogImages: string[] = [];
   readonly images: string[] = [];
 
@@ -510,6 +558,9 @@ function scanHtml(
         const key = (attribs.name ?? '').toLowerCase();
         const content = attribs.content;
         if (content === undefined) return;
+        if (key === MCP_TOOLS_META_NAME && probe.mcpTools === null && svg === 0) {
+          probe.mcpTools = content;
+        }
         if (key === 'theme-color' && !probe.themeColorSeen) {
           probe.themeColorSeen = true;
           probe.themeColor = cleanThemeColor(content);

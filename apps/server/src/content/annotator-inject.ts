@@ -4,10 +4,14 @@ import type { HtmlTransform } from './hooks.ts';
 /**
  * The annotator's script element, verbatim (roadmap, Security model). `baseUrl` is a grant's base
  * URL as `contentBaseUrl` builds it: an origin and a token path, ending in `/`, so it holds
- * nothing an attribute value would need escaped.
+ * nothing an attribute value would need escaped. With `mcpKey` (base64url, so nothing to escape
+ * either), the tag also carries `data-pinwall-mcp="<key>"`, which tells the annotator to give the
+ * page its MCP tool functions and which key to hand its port over with.
  */
-export function annotatorTag(baseUrl: string): string {
-  return `<script src="${baseUrl}__pinwall/annotator.js" data-pinwall-annotator></script>`;
+export function annotatorTag(baseUrl: string, o: { mcpKey?: string | null } = {}): string {
+  const key = o.mcpKey ?? null;
+  const mcp = key !== null && /^[A-Za-z0-9_-]+$/.test(key) ? ` data-pinwall-mcp="${key}"` : '';
+  return `<script src="${baseUrl}__pinwall/annotator.js" data-pinwall-annotator${mcp}></script>`;
 }
 
 /**
@@ -131,12 +135,12 @@ export function injectionOffset(html: Buffer): number | null {
  * The review grants' HTML transform: splices `annotatorTag(baseUrl)` in at `injectionOffset`,
  * every other byte as stored; a document it leaves alone comes back as the same buffer.
  */
-export const injectAnnotator: HtmlTransform = (html, { baseUrl }) => {
+export const injectAnnotator: HtmlTransform = (html, { baseUrl, mcpKey }) => {
   const at = injectionOffset(html);
   if (at === null) return html;
   return Buffer.concat([
     html.subarray(0, at),
-    Buffer.from(annotatorTag(baseUrl)),
+    Buffer.from(annotatorTag(baseUrl, { mcpKey })),
     html.subarray(at),
   ]);
 };

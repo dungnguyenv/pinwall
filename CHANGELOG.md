@@ -6,9 +6,18 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
 
 ### Upgrading from 1.10
 
-- The database schema is unchanged.
+- A migration adds the `artifact_grants` table, for the pages each person allowed to call MCP tools.
+  It runs at startup.
 
 ### Added
+
+- **Pages that call MCP tools as the viewer** ([#23](https://github.com/dungnguyenv/pinwall/issues/23)).
+  A page names the read-only tools it calls in `<meta name="pinwall:mcp-tools">` and calls them with
+  `window.cowork.callMcpTool`, as in Claude Desktop. Pinwall makes each call on the server, with a
+  two-minute token for the signed-in viewer, through an MCP runtime the admin configures in the new
+  `PINWALL_MCP_SERVERS`; the runtime holds each viewer's own sign-in to the outside service. A
+  viewer allows a page once, from a bar over the page, and can revoke it in **Settings, Connected
+  pages**. Off until configured; share links never call tools. See [MCP tools](docs/mcp-tools.md).
 
 - **Move artifacts to another project**, with their links, versions, comments and tags kept. The
   review page's **Move to folder…** is now **Move…** and also offers your other projects. Over MCP,

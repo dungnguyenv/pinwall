@@ -56,8 +56,13 @@ export type PublishSession = z.infer<typeof PublishSession>;
 
 /** Something in the published files that may not work as the author expects. */
 export const PublishWarning = z.object({
-  code: z.literal('root_absolute_url'),
+  /**
+   * `root_absolute_url`: a URL that starts with `/` will not load in single-domain mode.
+   * `mcp_tool_ignored`: a name in `<meta name="pinwall:mcp-tools">` was dropped.
+   */
+  code: z.enum(['root_absolute_url', 'mcp_tool_ignored']),
   file: z.string(),
+  /** The URL, or for `mcp_tool_ignored` the tool name, the warning is about. */
   url: z.string(),
   message: z.string(),
 });

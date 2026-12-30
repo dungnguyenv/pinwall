@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
-import { useMe } from '../../api/session.ts';
+import { useMe, usePublicConfig } from '../../api/session.ts';
 import { PageHeader } from '../../app/shell/page-header.tsx';
 import { LoadingRegion, Skeleton } from '../../ui/index.ts';
 
@@ -39,10 +39,12 @@ function PageSkeleton() {
  * its pages. Security belongs to the owner account, so single sign-on users
  * do not see it; their sign-in lives at their identity provider. Usage shows
  * only when the server sends it: in personal mode, or when a quota applies.
+ * Connected pages shows only when the admin set up MCP tools.
  */
 export function SettingsLayout() {
   const { t } = useTranslation();
   const { data: me } = useMe();
+  const { data: config } = usePublicConfig();
 
   return (
     <div className="mx-auto w-full max-w-(--content-library) px-4 pb-16 md:px-8">
@@ -55,6 +57,11 @@ export function SettingsLayout() {
               <SettingsLink to="/settings/security">{t('web.settings.security')}</SettingsLink>
             ) : null}
             <SettingsLink to="/settings/tokens">{t('web.settings.tokens')}</SettingsLink>
+            {config?.mcp_tools ? (
+              <SettingsLink to="/settings/connected-pages">
+                {t('web.settings.connectedPages')}
+              </SettingsLink>
+            ) : null}
             {me?.usage ? (
               <SettingsLink to="/settings/usage">{t('web.settings.usage')}</SettingsLink>
             ) : null}

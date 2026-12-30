@@ -205,6 +205,8 @@ export function fxAdminConfig(o: Partial<AdminConfig> = {}): AdminConfig {
     content_origin: null,
     warnings: [],
     webhooks: [],
+    mcp_servers: [],
+    viewer_tokens: null,
     entries: [
       fxConfigEntry({ env: 'PINWALL_PUBLIC_ORIGIN', value: 'https://pinwall.example' }),
       fxConfigEntry({ env: 'PINWALL_PORT', value: '8080' }),

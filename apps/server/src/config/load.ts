@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { getDomain, parse as parseHostname } from 'tldts';
 import { z } from 'zod';
+import { parseMcpServers } from './mcp-servers.ts';
 import { parseDuration, parseList, parseSize } from './parse.ts';
 import { decodeSecretKey } from './secret-key.ts';
 import { type Config, ConfigError } from './types.ts';
@@ -536,6 +537,23 @@ export function loadConfig(
     );
   }
 
+  // MCP tools
+  const mcpAllowHttp = r.read('PINWALL_MCP_ALLOW_HTTP', stringBoolean) ?? false;
+  let mcpServers: Config['mcpServers'] = [];
+  const mcpRaw = r.secret('PINWALL_MCP_SERVERS');
+  if (mcpRaw !== undefined) {
+    const parsed = parseMcpServers(mcpRaw, { allowHttp: mcpAllowHttp });
+    for (const problem of parsed.problems) r.fail('PINWALL_MCP_SERVERS', problem);
+    mcpServers = parsed.servers;
+  }
+  const plainMcp = mcpServers.filter((s) => new URL(s.url).protocol === 'http:');
+  if (mcpAllowHttp && plainMcp.length > 0) {
+    warnings.push(
+      `PINWALL_MCP_ALLOW_HTTP is set and ${plainMcp.map((s) => `"${s.name}"`).join(', ')} in PINWALL_MCP_SERVERS use http: ` +
+        'viewer tokens travel to them unencrypted.',
+    );
+  }
+
   // Limits and lifetimes
   const limits = {
     maxUploadBytes: r.read('PINWALL_MAX_UPLOAD_BYTES', positiveSize) ?? 95_000_000,
@@ -589,6 +607,8 @@ export function loadConfig(
     privacyUrl,
     webhooks,
     webhooksAllowHttp,
+    mcpServers,
+    mcpAllowHttp,
     limits,
     quota,
     ttl,

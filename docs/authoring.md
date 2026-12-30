@@ -104,6 +104,19 @@ nothing carries over between versions or between visits. Treat storage as scratc
 **In the review viewer**, in both modes, the page sits in a frame sandboxed the same way as in
 single-domain mode, so storage is not available there. Write the page so that it works without it.
 
+## Live data from the viewer's accounts
+
+Where the admin has set up [MCP tools](mcp-tools.md), a page can call read-only tools as the person
+viewing it, such as listing their open issues. Name the tools in the entry page's `<head>`:
+
+```html
+<meta name="pinwall:mcp-tools" content="mcp__Linear__list_issues">
+```
+
+and call them with `window.cowork.callMcpTool(name, args)`. Each viewer allows the page once. The
+function is there only in the review viewer, for people signed in, so write the page to work
+without it: show sample data when `window.cowork` is missing or a call fails.
+
 ## The page's own Content-Security-Policy
 
 A page can set its own policy with `<meta http-equiv="Content-Security-Policy" content="…">`.

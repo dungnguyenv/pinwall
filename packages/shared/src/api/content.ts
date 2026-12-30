@@ -15,6 +15,11 @@ export const ContentGrant = z.object({
   mode: ContentMode,
   expires_at: Timestamp,
   isolation: z.enum(['single-domain', 'content-domain']),
+  /**
+   * Sent only for a review grant whose page may call MCP tools: the key its top frame hands its
+   * MCP port over with. The viewer takes a port only with this key.
+   */
+  mcp_key: z.string().optional(),
 });
 export type ContentGrant = z.infer<typeof ContentGrant>;
 

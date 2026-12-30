@@ -15,6 +15,7 @@ import { registerContentRoutes } from './content.ts';
 import { registerDiffRoutes } from './diff.ts';
 import { registerEventRoutes } from './events.ts';
 import { registerFolderRoutes } from './folders.ts';
+import { registerMcpToolRoutes } from './mcp-tools.ts';
 import { registerMeRoutes } from './me.ts';
 import { registerMemberRoutes } from './members.ts';
 import { registerOAuthConsentRoutes } from './oauth-consent.ts';
@@ -89,6 +90,7 @@ export function buildApiRouter(opts: { uploadIdleTimeoutMs?: number } = {}): Ope
   registerArtifactRoutes(api);
   registerTagRoutes(api);
   registerWebhookRoutes(api);
+  registerMcpToolRoutes(api);
   registerVersionRoutes(api);
   registerContentRoutes(api);
   registerDiffRoutes(api);

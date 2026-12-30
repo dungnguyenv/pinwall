@@ -39,6 +39,8 @@ import { ContentFrame } from '../frame/content-frame.tsx';
 import { CUSTOM_WIDTH, clampCustomWidth, type Device, frameBox } from '../frame/device.ts';
 import { type PickedAnchor, useFrameBridge } from '../frame/use-frame-bridge.ts';
 import { useLiveEvents } from '../live/use-live-events.ts';
+import { McpNotices } from '../mcp/mcp-notices.tsx';
+import { useMcpTools } from '../mcp/use-mcp-tools.ts';
 import { useFullScreen } from './full-screen.ts';
 import { LiveBanner } from './live-banner.tsx';
 import { REVIEW_SHORTCUTS, type ReviewAction } from './shortcuts.ts';
@@ -312,6 +314,12 @@ function Review({
       }),
     [c.pins, phone, panelPref, mode],
   );
+  // The tools of the version the frame shows (`held`), which may lag behind `shown`.
+  const mcp = useMcpTools(
+    artifactId,
+    held !== null && shownVersion?.number === held.n ? shownVersion : null,
+    held?.grant.mcp_key,
+  );
   const bridge = useFrameBridge(held?.grant.url ?? '', {
     pins,
     mode,
@@ -320,6 +328,7 @@ function Review({
     onPicked,
     onPinClicked,
     onReturnFocus: full ? undefined : () => headingRef.current?.focus({ preventScroll: true }),
+    onMcpPort: mcp.onMcpPort,
   });
   // A page that takes no comments (a PDF) has no comment mode: it goes off, and stays off until
   // the frame shows a page that takes comments.
@@ -533,6 +542,11 @@ function Review({
         </StagePill>
       ) : null}
       <LiveBanner pending={view.pending} onSwitch={view.switchNow} />
+      <McpNotices
+        channel={mcp.channel}
+        view={mcp.view}
+        onReload={() => bridge.navigate(bridge.topPage)}
+      />
       {mode === 'comment' ? <StagePill tone="accent">{t(hint)}</StagePill> : null}
     </>
   );

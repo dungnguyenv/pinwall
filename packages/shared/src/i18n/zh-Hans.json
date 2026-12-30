@@ -353,6 +353,7 @@
   "web.config.secretSet": "已设置（隐藏）",
   "web.config.section.access": "角色与访问",
   "web.config.section.actions": "Webhook 操作",
+  "web.config.section.mcp_tools": "MCP 工具",
   "web.config.section.database": "数据库",
   "web.config.section.general": "常规",
   "web.config.section.isolation": "内容隔离",

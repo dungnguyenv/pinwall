@@ -42,6 +42,11 @@ const ProfilePage = lazy(() =>
 const SecurityPage = lazy(() =>
   import('../pages/settings/security-page.tsx').then((m) => ({ default: m.SecurityPage })),
 );
+const ConnectedPagesPage = lazy(() =>
+  import('../pages/settings/connected-pages-page.tsx').then((m) => ({
+    default: m.ConnectedPagesPage,
+  })),
+);
 const TokensPage = lazy(() =>
   import('../pages/settings/tokens-page.tsx').then((m) => ({ default: m.TokensPage })),
 );
@@ -159,6 +164,7 @@ export function buildRoutes(): RouteObject[] {
               ),
             },
             { path: 'tokens', element: <TokensPage /> },
+            { path: 'connected-pages', element: <ConnectedPagesPage /> },
             // Without a quota to show, the page sends people back to the profile.
             { path: 'usage', element: <UsagePage /> },
           ],

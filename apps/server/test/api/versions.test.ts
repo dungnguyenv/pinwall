@@ -137,6 +137,7 @@ describe.each(dialects)('versions over REST on %s', (dialect) => {
       source: 'api',
       restored_from_version_id: null,
       warnings: [],
+      mcp_tools: [],
       created_by: member.user.id,
       publisher: { id: member.user.id, name: 'Linh' },
       created_at: T,

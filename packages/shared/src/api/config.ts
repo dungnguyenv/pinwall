@@ -18,6 +18,8 @@ export const PublicConfig = z.object({
    * (`PINWALL_EVERYONE_PROJECTS`, `personal` mode); absent otherwise.
    */
   everyone_projects: z.literal(true).optional(),
+  /** `true` when the admin set up MCP tools (`PINWALL_MCP_SERVERS`), so pages may call them; absent otherwise. */
+  mcp_tools: z.literal(true).optional(),
   /** An email address or an http(s) URL for reports of abuse; sent only when the admin set one. */
   abuse_contact: z.string().optional(),
   /** An http(s) URL of the terms of use; sent only when the admin set one. */

@@ -98,6 +98,7 @@ export const fx = {
       file_count: 1,
       total_bytes: 1_200,
       message: null,
+      mcp_tools: [],
       source: 'mcp',
       restored_from_version_id: null,
       warnings: [],

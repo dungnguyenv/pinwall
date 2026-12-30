@@ -16,6 +16,7 @@ import { type Scope, scopeOf } from '../domain/spaces.ts';
 import { getCurrentVersion, getVersionByNumber } from '../domain/versions.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
+import { mcpKeyFor } from '../mcp-tools/tools.ts';
 import { IdParam, VersionNumber } from './pagination.ts';
 
 const error = (description: string) => ({
@@ -144,7 +145,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 export function registerContentRoutes(api: OpenAPIHono<AppEnv>): void {
   api.openapi(previewRoute, async (c) => {
     const { deps } = c.var;
-    const { user } = authOf(c);
+    const { user, via } = authOf(c);
     const { id, n } = c.req.valid('param');
     const { mode } = c.req.valid('query');
     const artifact = await getArtifact(deps.db.db, scopeOf(c), id, deps.clock.now());
@@ -157,6 +158,9 @@ export function registerContentRoutes(api: OpenAPIHono<AppEnv>): void {
       expires_at: grant.expires_at,
       isolation: deps.config.isolation.mode,
     };
+    // Only the review viewer, a browser session, takes MCP ports: an API token never gets a key.
+    const mcpKey = via === 'session' ? mcpKeyFor(deps.config, grant, version) : null;
+    if (mcpKey !== null) body.mcp_key = mcpKey;
     return c.json(body, 200, noStore);
   });
 

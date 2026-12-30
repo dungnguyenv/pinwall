@@ -61,6 +61,8 @@ export const qk = {
   passkeys: ['passkeys'] as const,
   /** The signed-in person's API tokens, for Settings. Never holds a token's secret. */
   tokens: ['tokens'] as const,
+  /** The pages the signed-in person allowed to use their accounts, for Settings. */
+  mcpGrants: ['mcp-grants'] as const,
   /** The admin user list, every page of it. */
   adminUsers: ['admin', 'users'] as const,
   /** The active share links of every person, every page of it, for Admin → Share links. */

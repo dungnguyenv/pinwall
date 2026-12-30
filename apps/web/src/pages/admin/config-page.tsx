@@ -1,5 +1,5 @@
 import { Lock, TriangleAlert } from 'lucide-react';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminConfig } from '../../api/admin.ts';
 import { errorMessage } from '../../api/client.ts';
@@ -41,7 +41,8 @@ export function ConfigPage() {
       <ErrorState message={errorMessage(config.error, t)} onRetry={() => void config.refetch()} />
     );
   }
-  const { isolation, content_origin, entries, warnings, webhooks } = config.data;
+  const { isolation, content_origin, entries, warnings, webhooks, mcp_servers, viewer_tokens } =
+    config.data;
   const settingOf = (env: string) => entries.find((entry) => entry.env === env)?.value ?? null;
   const visibility = settingOf('PINWALL_VISIBILITY');
   const shareLinks = settingOf('PINWALL_SHARE_LINKS');
@@ -82,12 +83,14 @@ export function ConfigPage() {
       ) : null}
 
       {groupBySection(entries).map((group) => (
-        <ConfigGroup
-          key={group.section}
-          section={group.section}
-          entries={group.entries}
-          webhooks={group.section === 'actions' ? webhooks : []}
-        />
+        <ConfigGroup key={group.section} section={group.section} entries={group.entries}>
+          {group.section === 'actions' && webhooks.length > 0 ? (
+            <WebhookTable webhooks={webhooks} />
+          ) : null}
+          {group.section === 'mcp_tools' && viewer_tokens !== null ? (
+            <McpServers servers={mcp_servers} tokens={viewer_tokens} />
+          ) : null}
+        </ConfigGroup>
       ))}
     </div>
   );
@@ -96,11 +99,12 @@ export function ConfigPage() {
 function ConfigGroup({
   section,
   entries,
-  webhooks,
+  children,
 }: {
   section: ConfigSection;
   entries: ConfigEntry[];
-  webhooks: AdminConfig['webhooks'];
+  /** What the section's settings define, under them, such as the configured webhooks. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const headingId = useId();
@@ -120,7 +124,7 @@ function ConfigGroup({
           <ConfigRow key={entry.env} entry={entry} />
         ))}
       </dl>
-      {webhooks.length > 0 ? <WebhookTable webhooks={webhooks} /> : null}
+      {children}
     </section>
   );
 }
@@ -164,6 +168,69 @@ function WebhookTable({ webhooks }: { webhooks: AdminConfig['webhooks'] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * The MCP runtimes, by host only, and the viewer-token addresses to paste into each runtime's
+ * settings.
+ */
+function McpServers({
+  servers,
+  tokens,
+}: {
+  servers: AdminConfig['mcp_servers'];
+  tokens: NonNullable<AdminConfig['viewer_tokens']>;
+}) {
+  const { t } = useTranslation();
+  const heads = ['name', 'host', 'audience', 'tools'] as const;
+  return (
+    <>
+      <dl className="flex flex-col gap-1.5 border-border border-t px-4 py-4 text-base sm:px-5">
+        {(['issuer', 'discovery_url'] as const).map((key) => (
+          <div key={key} className="flex flex-wrap items-baseline gap-x-2">
+            <dt className="text-fg-muted">{t(`web.config.mcp.${key}`)}</dt>
+            <dd>
+              <code className="font-mono text-fg text-sm [overflow-wrap:anywhere]">
+                {tokens[key]}
+              </code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="overflow-x-auto border-border border-t">
+        <table className="w-full min-w-[40rem] border-collapse text-base">
+          <caption className="sr-only">{t('web.config.mcp.title')}</caption>
+          <thead className="border-border border-b bg-surface-muted/60">
+            <tr>
+              {heads.map((head) => (
+                <th key={head} scope="col" className={TH}>
+                  {t(`web.config.mcp.${head}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {servers.map((server) => (
+              <tr key={server.name}>
+                <th scope="row" className={`${TD} text-left font-medium font-mono text-fg text-sm`}>
+                  {server.name}
+                </th>
+                <td className={`${TD} font-mono text-fg text-sm`}>{server.host}</td>
+                <td className={`${TD} font-mono text-fg text-sm`}>
+                  {server.audience ?? t('web.config.mcp.audienceUrl')}
+                </td>
+                <td className={`${TD} font-mono text-fg text-sm`}>
+                  {Object.entries(server.tools)
+                    .map(([page, runtime]) => `${page} → ${runtime}`)
+                    .join(', ')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

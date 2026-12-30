@@ -83,6 +83,7 @@ describe('describeConfig', () => {
       'PINWALL_S3_SECRET_ACCESS_KEY',
       'PINWALL_OIDC_CLIENT_SECRET',
       'PINWALL_WEBHOOKS',
+      'PINWALL_MCP_SERVERS',
     ]);
     expect(d.entries.every((e) => !e.secret || e.value === null)).toBe(true);
   });
@@ -191,6 +192,8 @@ describe('describeConfig', () => {
       'spaces PINWALL_PRIVACY_URL',
       'actions PINWALL_WEBHOOKS',
       'actions PINWALL_WEBHOOKS_ALLOW_HTTP',
+      'mcp_tools PINWALL_MCP_SERVERS',
+      'mcp_tools PINWALL_MCP_ALLOW_HTTP',
       'limits PINWALL_MAX_UPLOAD_BYTES',
       'limits PINWALL_MAX_INLINE_BYTES',
       'limits PINWALL_MAX_FILE_BYTES',
@@ -476,5 +479,57 @@ describe('webhooks in the description', () => {
     const json = JSON.stringify(describeConfig(warned).warnings);
     expect(json).toContain('plain');
     expect(json).not.toContain('SECRET');
+  });
+});
+
+describe('MCP runtimes in the description', () => {
+  const c = loadConfig({
+    PINWALL_PUBLIC_ORIGIN: 'https://pinwall.example',
+    PINWALL_MCP_SERVERS: JSON.stringify({
+      servers: [
+        {
+          name: 'Linear',
+          url: 'https://gateway.example/PATH-SECRET/mcp?key=QUERY-SECRET',
+          tools: { list_issues: 'linear___list_issues' },
+        },
+        {
+          name: 'GitHub',
+          url: 'https://gh.example/mcp',
+          audience: 'pinwall-github',
+          tools: { list_pulls: 'gh___list_pulls' },
+          connect_origins: ['https://connect.example'],
+        },
+      ],
+    }),
+  });
+
+  test('each runtime by host, with an audience shown only when it is not the URL', () => {
+    const described = describeConfig(c);
+    expect(described.mcp_servers).toEqual([
+      {
+        name: 'Linear',
+        title: 'Linear',
+        host: 'gateway.example',
+        audience: null,
+        tools: { list_issues: 'linear___list_issues' },
+        connect_origins: [],
+      },
+      {
+        name: 'GitHub',
+        title: 'GitHub',
+        host: 'gh.example',
+        audience: 'pinwall-github',
+        tools: { list_pulls: 'gh___list_pulls' },
+        connect_origins: ['https://connect.example'],
+      },
+    ]);
+    expect(described.viewer_tokens).toEqual({
+      issuer: 'https://pinwall.example/viewer-tokens',
+      discovery_url: 'https://pinwall.example/viewer-tokens/.well-known/openid-configuration',
+      jwks_url: 'https://pinwall.example/viewer-tokens/jwks.json',
+    });
+    expect(JSON.stringify(described)).not.toContain('PATH-SECRET');
+    expect(JSON.stringify(described)).not.toContain('QUERY-SECRET');
+    expect(describeConfig(loadConfig({})).viewer_tokens).toBeNull();
   });
 });

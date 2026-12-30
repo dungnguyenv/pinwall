@@ -24,6 +24,7 @@ const ALL_MIGRATIONS = [
   '0005_folders',
   '0006_saved_shares',
   '0007_artifact_action',
+  '0010_artifact_grants',
 ];
 
 type Rows = { [K in keyof Database]: Required<Insertable<Database[K]>>[] };
@@ -277,6 +278,15 @@ function graph(): Rows {
         saved_at: T,
       },
     ],
+    artifact_grants: [
+      {
+        user_id: user,
+        artifact_id: 'art_1',
+        capability: 'mcp:Linear/list_issues',
+        publisher_id: user,
+        created_at: T,
+      },
+    ],
     comments: [
       comment('cmt_1', {
         version_id: 'ver_1',
@@ -387,6 +397,7 @@ describe.each(dialects)('%s schema', (dialect) => {
       'content_grants',
       'share_links',
       'saved_shares',
+      'artifact_grants',
       'comments',
       'leases',
       'tombstones',

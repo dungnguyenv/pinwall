@@ -11,6 +11,7 @@ export const ConfigSection = z.enum([
   'access',
   'spaces',
   'actions',
+  'mcp_tools',
   'limits',
   'lifetimes',
 ]);
@@ -44,6 +45,26 @@ export const AdminConfig = z.object({
       owners: z.array(z.string()),
     }),
   ),
+  /**
+   * The MCP runtimes pages may call tools through, by host only, never the URL's path or query,
+   * and what to configure in each runtime. Empty while the feature is off.
+   */
+  mcp_servers: z.array(
+    z.object({
+      name: z.string(),
+      title: z.string(),
+      host: z.string(),
+      /** The viewer token's `aud`; null when it is the server's URL, which is not shown. */
+      audience: z.string().nullable(),
+      /** Page tool name → the runtime's name. */
+      tools: z.record(z.string(), z.string()),
+      connect_origins: z.array(z.string()),
+    }),
+  ),
+  /** The viewer tokens' issuer and discovery URL; null while the feature is off. */
+  viewer_tokens: z
+    .object({ issuer: z.string(), discovery_url: z.string(), jwks_url: z.string() })
+    .nullable(),
   /** Non-fatal configuration problems the server also logs at start. */
   warnings: z.array(z.string()),
 });

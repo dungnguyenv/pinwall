@@ -26,6 +26,7 @@ import {
   publisherOf,
   restoreVersion,
 } from '../domain/versions.ts';
+import { declaredTools } from '../mcp-tools/tools.ts';
 import { jsonBodyLimit } from './body-limit.ts';
 import { IdParam, ListQuery, VersionNumber } from './pagination.ts';
 
@@ -194,6 +195,7 @@ export function toVersionSummary(
     source: row.source,
     restored_from_version_id: row.restored_from_version_id,
     warnings: warningsOf(row.meta),
+    mcp_tools: declaredTools(row),
     created_by: row.created_by,
     publisher: publisherOf(publishers, row),
     created_at: row.created_at,

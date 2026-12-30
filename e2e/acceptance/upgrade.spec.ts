@@ -162,14 +162,23 @@ function withoutAddedFields<T extends { items: ({ id: string } & Record<string, 
   return artifacts;
 }
 
-/** A version as read: 1.11.0 added `publisher`, the name behind `created_by`. */
-type ReadVersion = { number: number; created_by?: unknown; publisher?: unknown };
+/**
+ * A version as read: 1.11.0 added `publisher`, the name behind `created_by`, and `mcp_tools`,
+ * the MCP tools its page declares.
+ */
+type ReadVersion = {
+  number: number;
+  created_by?: unknown;
+  publisher?: unknown;
+  mcp_tools?: unknown;
+};
 
 /**
- * Takes `publisher` out of the versions, so they compare with 1.0.0's. Every version of these
- * installations was published by the signed-in owner, so each must name them.
+ * Takes the fields added since 1.0.0 out of the versions, so they compare with 1.0.0's. Every
+ * version of these installations was published by the signed-in owner, so each must name them,
+ * and no page of 1.0.0 declared MCP tools, so each must have none.
  */
-function leaveOutPublishers(
+function leaveOutAddedVersionFields(
   versions: (ReadVersion | null)[],
   owner: { id: string; name: string | null },
 ): void {
@@ -181,6 +190,11 @@ function leaveOutPublishers(
     });
     expect(version.created_by).toBe(owner.id);
     delete version.publisher;
+  }
+  for (const version of versions) {
+    if (version === null || !('mcp_tools' in version)) continue;
+    expect(version.mcp_tools, `v${version.number}'s MCP tools`).toEqual([]);
+    delete version.mcp_tools;
   }
 }
 
@@ -199,7 +213,7 @@ async function snapshot(api: Api): Promise<Snapshot> {
       items: ({ id: string; current_version: ReadVersion | null } & Record<string, unknown>)[];
     }>(api, '/api/v1/artifacts'),
   );
-  leaveOutPublishers(
+  leaveOutAddedVersionFields(
     artifacts.items.map((item) => item.current_version),
     me,
   );
@@ -211,7 +225,7 @@ async function snapshot(api: Api): Promise<Snapshot> {
       api,
       `/api/v1/artifacts/${artifactId}/versions`,
     );
-    leaveOutPublishers(list.items, me);
+    leaveOutAddedVersionFields(list.items, me);
     versions[artifactId] = list;
     threads[artifactId] = await read(api, `/api/v1/artifacts/${artifactId}/comments`);
     for (const { number } of list.items) {

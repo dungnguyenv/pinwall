@@ -56,7 +56,8 @@ secretFiles:
 The chart mounts each named key as a file under `/run/secrets/pinwall` and sets the `_FILE` form of
 the variable to its path. Only the keys you name are mounted. The secret variables are
 `PINWALL_SECRET_KEY`, `PINWALL_DATABASE_URL`, `PINWALL_S3_ACCESS_KEY_ID`,
-`PINWALL_S3_SECRET_ACCESS_KEY`, `PINWALL_OIDC_CLIENT_SECRET` and `PINWALL_WEBHOOKS`. PostgreSQL
+`PINWALL_S3_SECRET_ACCESS_KEY`, `PINWALL_OIDC_CLIENT_SECRET`, `PINWALL_WEBHOOKS` and
+`PINWALL_MCP_SERVERS`. PostgreSQL
 needs the secret key and the database URL. SQLite needs none of them.
 
 Every other setting is a `PINWALL_*` variable that goes in `env`. They are listed in

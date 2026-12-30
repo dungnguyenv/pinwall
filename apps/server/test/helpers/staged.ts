@@ -23,5 +23,13 @@ export async function stageFiles(
 
 /** Metadata of a version that shows nothing: no title, color, thumbnail, text or warnings. */
 export function emptyMeta(over: Partial<VersionMetadata> = {}): VersionMetadata {
-  return { title: null, themeColor: null, thumbnailPath: null, text: '', warnings: [], ...over };
+  return {
+    title: null,
+    themeColor: null,
+    thumbnailPath: null,
+    text: '',
+    warnings: [],
+    mcpTools: [],
+    ...over,
+  };
 }

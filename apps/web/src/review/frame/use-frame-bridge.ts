@@ -61,6 +61,13 @@ export interface FrameBridgeOptions {
   onPinClicked?(id: string): void;
   onReturnFocus?(): void;
   onScrolled?(f: { x: number; y: number }): void;
+  /**
+   * The top content frame handed over its MCP channel (`mcp-port`). True when the viewer took
+   * it; false (or no callback yet) leaves it with the bridge, which offers it again on the next
+   * render, since the viewer's channel for a version the frame just switched to may not exist
+   * yet. A port nobody takes stays unanswered, and the page's calls fail after its own timeout.
+   */
+  onMcpPort?(port: MessagePort, key: string): boolean;
 }
 
 export interface FrameBridge {
@@ -151,6 +158,12 @@ class Bridge {
   /** Windows that posted a valid `ready`, bound to the frame id they named. */
   private readonly frames = new Map<Window, FrameRecord>();
   private opts: FrameBridgeOptions;
+  /**
+   * The top frame's MCP port that no channel has taken yet: the page posts it as it loads, which
+   * can be before the viewer has a channel for its grant. Offered again on every `setOptions`;
+   * a newer document's port replaces it.
+   */
+  private heldPort: { port: MessagePort; key: string } | null = null;
   private pinsKey: string;
   /** The grant the frame's document came from, and the newest one for the same version. */
   private loaded: Grant;
@@ -207,12 +220,18 @@ class Bridge {
     return () => {
       this.started = false;
       window.removeEventListener('message', this.onMessage);
+      this.heldPort?.port.close();
+      this.heldPort = null;
       this.clearMissing();
       this.clearReload();
     };
   }
 
   setOptions(opts: FrameBridgeOptions): void {
+    if (opts.onMcpPort !== undefined && this.heldPort !== null) {
+      const { port, key } = this.heldPort;
+      if (opts.onMcpPort(port, key)) this.heldPort = null;
+    }
     const modeChanged =
       opts.mode !== this.opts.mode ||
       Boolean(opts.onReturnFocus) !== Boolean(this.opts.onReturnFocus);
@@ -333,6 +352,19 @@ class Bridge {
     if (msg === null) return;
     const win = event.source as Window;
     const top = win === root;
+    if (msg.type === 'mcp-port') {
+      // Posted before `ready`. Only the top content frame's document gets the tool functions.
+      const port = event.ports[0];
+      if (port === undefined) return;
+      if (!top) {
+        port.close();
+        return;
+      }
+      this.heldPort?.port.close();
+      this.heldPort = null;
+      if (this.opts.onMcpPort?.(port, msg.key) !== true) this.heldPort = { port, key: msg.key };
+      return;
+    }
     if (msg.type === 'ready') {
       this.onReady(win, top, msg.page, msg.frameId, msg.readOnly === true);
       return;
@@ -545,7 +577,9 @@ function keyOf(pins: readonly ViewerPin[]): string {
  * inside it, and only when they pass the protocol schema. The frame windows
  * that posted `ready` each get the mode and the anchors of their own page, and
  * nothing else does. Frame messages change view state only: they reach the
- * callbacks, never the network or the app's location.
+ * callbacks, never the network or the app's location. The one exception is the
+ * top frame's MCP port, which goes to `onMcpPort`: the calls on it are checked
+ * by the server, as the viewer, one by one.
  */
 export function useFrameBridge(baseUrl: string, o: FrameBridgeOptions): FrameBridge {
   const { version, expiresAt } = o;

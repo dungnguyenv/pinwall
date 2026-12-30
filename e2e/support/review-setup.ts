@@ -4,12 +4,16 @@ import { basename, dirname, join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { buildAnnotator } from './annotator.ts';
 import { makeWebm } from './make-video.ts';
+import { startMcpRuntime } from './mcp-runtime.ts';
 import { buildPdfViewer } from './pdf.ts';
 import { startPinwall, stopPinwall } from './pinwall-server.ts';
 import { REVIEW_SERVERS, serverEnvNames } from './review-servers.ts';
 
 /** The temporary directory holding the fixture video; its name says the suite made it. */
 const VIDEO_DIR_PREFIX = 'pinwall-e2e-video-';
+
+/** The stand-in MCP runtimes, one per server, stopped by `cleanUpReviewRun`. */
+let runtimes: { close(): Promise<void> }[] = [];
 
 /**
  * Builds the annotator the review grants inject and the PDF viewer, starts one server per
@@ -20,6 +24,7 @@ export default async function reviewSetup(): Promise<void> {
   try {
     buildAnnotator();
     buildPdfViewer();
+    runtimes = await Promise.all(REVIEW_SERVERS.map((server) => startMcpRuntime(server.mcpPort)));
     // Settled, not raced: when one fails, the other has finished starting and gets stopped.
     const results = await Promise.allSettled(
       REVIEW_SERVERS.map((server) =>
@@ -60,6 +65,8 @@ async function writeVideo(): Promise<string> {
  */
 export async function cleanUpReviewRun(): Promise<void> {
   await stopPinwall();
+  await Promise.all(runtimes.map((runtime) => runtime.close()));
+  runtimes = [];
   const video = process.env.PINWALL_E2E_VIDEO;
   if (video !== undefined) {
     const dir = dirname(video);
