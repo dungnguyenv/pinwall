@@ -14,8 +14,10 @@ export const MAX_IN_FLIGHT = 4;
  * the annotator's own limit, gets `rate_limited` beyond this rather than filling the viewer's memory.
  */
 export const MAX_QUEUED = 32;
-/** Largest arguments a call may carry, as JSON: the server takes no larger body. */
-export const MAX_ARGUMENTS_CHARS = 60_000;
+/** Largest arguments a call may carry, as UTF-8 JSON bytes: the server takes no larger body. */
+export const MAX_ARGUMENTS_BYTES = 60_000;
+/** Most values (objects, arrays and leaves) the arguments may hold. */
+const MAX_ARGUMENT_VALUES = 10_000;
 
 /** What the viewer shows about the page's tool calls. */
 export interface McpView {
@@ -42,13 +44,29 @@ interface Call {
   arguments: Record<string, unknown> | undefined;
 }
 
-/** Whether `args` is over `MAX_ARGUMENTS_CHARS` as JSON, or cannot be written as JSON at all. */
-function tooLarge(args: Record<string, unknown>): boolean {
-  try {
-    return JSON.stringify(args).length > MAX_ARGUMENTS_CHARS;
-  } catch {
-    return true;
-  }
+/** Whether `value` is plain JSON data: no `ArrayBuffer`, `Map`, `Date`, `Blob` or other clone. */
+function isJson(value: unknown, budget: { left: number }): boolean {
+  budget.left -= 1;
+  if (budget.left < 0) return false;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isJson(item, budget));
+  if (typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  return Object.values(value).every((item) => isJson(item, budget));
+}
+
+/**
+ * The arguments as the JSON copy that will be sent, or null when they are not plain JSON or are
+ * over `MAX_ARGUMENTS_BYTES` in UTF-8. A page writing to its port directly can send any value
+ * a `MessagePort` copies; only the JSON copy is kept.
+ */
+function jsonArguments(args: Record<string, unknown>): Record<string, unknown> | null {
+  if (!isJson(args, { left: MAX_ARGUMENT_VALUES })) return null;
+  const text = JSON.stringify(args);
+  if (new TextEncoder().encode(text).length > MAX_ARGUMENTS_BYTES) return null;
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 const EMPTY: McpView = { approval: null, dialogOpen: false, connect: null };
@@ -75,12 +93,24 @@ export class McpChannel {
   private view: McpView = EMPTY;
   private readonly subscribers = new Set<() => void>();
 
+  /** The keys of the grants the viewer loaded for this version (`ContentGrant.mcp_key`). */
+  private readonly keys = new Set<string>();
+
   constructor(
     private readonly versionId: string,
-    /** The key of the viewer's grant (`ContentGrant.mcp_key`); a port with another is refused. */
-    private readonly key: string,
+    key: string,
     private readonly backend: McpBackend,
-  ) {}
+  ) {
+    this.keys.add(key);
+  }
+
+  /**
+   * Takes ports with the key of a newer grant for the same version too (a renewal), since the
+   * frame shows a document of the grant it loaded until it reloads.
+   */
+  readonly allowKey = (key: string) => {
+    this.keys.add(key);
+  };
 
   readonly subscribe = (fn: () => void) => {
     this.subscribers.add(fn);
@@ -94,28 +124,28 @@ export class McpChannel {
    * are more than `MAX_PORTS`.
    */
   readonly addPort = (port: MessagePort, key: string) => {
-    if (this.closed || key !== this.key) {
+    if (this.closed || !this.keys.has(key)) {
       port.close();
       return;
     }
     this.ports.push(port);
-    if (this.ports.length > MAX_PORTS) this.ports.shift()?.close();
+    if (this.ports.length > MAX_PORTS) this.dropPort(this.ports.shift() as MessagePort);
+    port.postMessage({ pinwall: PROTOCOL_VERSION, type: 'mcp-ready' });
     port.onmessage = (event: MessageEvent) => {
       const parsed = McpPortRequest.safeParse(event.data);
       if (!parsed.success || this.closed) return;
-      const call: Call = {
-        port,
-        id: parsed.data.id,
-        tool: parsed.data.tool,
-        arguments: parsed.data.arguments,
-      };
+      const call: Call = { port, id: parsed.data.id, tool: parsed.data.tool, arguments: undefined };
       if (this.queue.length >= MAX_QUEUED) {
         this.fail(call, 'rate_limited', 'Too many tool calls are waiting');
         return;
       }
-      if (call.arguments !== undefined && tooLarge(call.arguments)) {
-        this.fail(call, 'failed', 'The arguments are too large');
-        return;
+      if (parsed.data.arguments !== undefined) {
+        const args = jsonArguments(parsed.data.arguments);
+        if (args === null) {
+          this.fail(call, 'failed', 'The arguments must be JSON of at most 60 KB');
+          return;
+        }
+        call.arguments = args;
       }
       this.queue.push(call);
       this.pump();
@@ -184,6 +214,15 @@ export class McpChannel {
     this.ports.length = 0;
     this.queue.length = 0;
     this.waiting = [];
+  }
+
+  /** Closes a port pushed out by newer ones, and drops the calls it still has waiting. */
+  private dropPort(port: MessagePort): void {
+    port.close();
+    const queued = this.queue.filter((call) => call.port !== port);
+    this.queue.length = 0;
+    this.queue.push(...queued);
+    this.waiting = this.waiting.filter((call) => call.port !== port);
   }
 
   private pump(): void {

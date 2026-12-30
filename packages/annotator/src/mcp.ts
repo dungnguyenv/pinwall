@@ -9,6 +9,7 @@
  * side only carries the call.
  */
 import {
+  MCP_READY_TIMEOUT_MS,
   MCP_TOOL_MAX_CHARS,
   type McpErrorCode,
   McpPortReply,
@@ -56,11 +57,29 @@ export function installMcp(win: Window, top: Window, key: string): () => void {
   const close = port.close.bind(port);
   const pending = new Map<string, { resolve(r: CallToolResult): void; reject(e: Error): void }>();
   let next = 0;
+  /** `waiting` until the viewer says `mcp-ready`, `gone` when it never does. */
+  let state: 'waiting' | 'ready' | 'gone' = 'waiting';
+  const unavailable = () => failure('failed', 'MCP tools are not available on this page');
+  const readyTimer = w.setTimeout(
+    guard(() => {
+      if (state !== 'waiting') return;
+      // The viewer refused the port, or is not there: fail what waits, and every later call.
+      state = 'gone';
+      for (const waiting of pending.values()) waiting.reject(unavailable());
+      pending.clear();
+      close();
+    }),
+    MCP_READY_TIMEOUT_MS,
+  );
 
   port.onmessage = guard((event: MessageEvent) => {
     const parsed = McpPortReply.safeParse(event.data);
     if (!parsed.success) return;
     const reply = parsed.data;
+    if (reply.type === 'mcp-ready') {
+      if (state === 'waiting') state = 'ready';
+      return;
+    }
     const waiting = pending.get(reply.id);
     if (waiting === undefined) return;
     pending.delete(reply.id);
@@ -82,6 +101,10 @@ export function installMcp(win: Window, top: Window, key: string): () => void {
         (args === null || typeof args !== 'object' || Array.isArray(args))
       ) {
         reject(failure('failed', 'The arguments must be an object'));
+        return;
+      }
+      if (state === 'gone') {
+        reject(unavailable());
         return;
       }
       if (pending.size >= MAX_PENDING) {
@@ -110,6 +133,7 @@ export function installMcp(win: Window, top: Window, key: string): () => void {
   defineOnce(w, 'cowork', cowork);
   defineOnce(w, 'pinwall', Object.freeze({ mcp: Object.freeze({ callTool }) }));
   return () => {
+    w.clearTimeout(readyTimer);
     for (const waiting of pending.values())
       waiting.reject(failure('failed', 'The page was closed'));
     pending.clear();

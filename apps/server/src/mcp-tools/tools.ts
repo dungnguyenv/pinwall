@@ -20,27 +20,24 @@ export interface AllowedTool {
 }
 
 /**
- * The key a page's MCP port is accepted with (design §9): an HMAC of the viewer and the version
- * under a key derived from the instance secret. The server puts it in the annotator's tag of that
- * viewer's review grants for that version, and in the content grant the viewer reads, never in a
- * URL. A document under any other grant (a share link, another artifact or version) has another
- * key or none, so it cannot hand the viewer a port even from the top frame.
+ * The key a page's MCP port is accepted with (design §9): an HMAC of one review grant's token
+ * under a key derived from the instance secret. The server puts it in the annotator's tag of every
+ * page served under that grant, and gives it, never in a URL, to the browser session that asked
+ * for the grant. The viewer takes a port only with the key of a grant it loaded itself, so a
+ * document under any other grant (a share link, another artifact, one an API token asked for)
+ * cannot hand it a port, even from the top frame.
  */
-export function mcpPortKey(
-  config: { secretKey: Buffer | null },
-  userId: string,
-  versionId: string,
-): string {
+export function mcpPortKey(config: { secretKey: Buffer | null }, grantToken: string): string {
   if (config.secretKey === null) throw new Error('The instance secret is not loaded');
   return createHmac('sha256', deriveKey(config.secretKey, 'mcp-port'))
-    .update(`${userId}:${versionId}`)
+    .update(grantToken)
     .digest('base64url');
 }
 
 /** The port key of a review grant, or null when its page may not call tools. */
 export function mcpKeyFor(
   config: Pick<Config, 'mcpServers'> & { secretKey: Buffer | null },
-  grant: { user_id: string | null; share_link_id: string | null; mode?: string },
+  grant: { token: string; user_id: string | null; share_link_id: string | null; mode?: string },
   version: VersionRow,
 ): string | null {
   if (
@@ -52,7 +49,7 @@ export function mcpKeyFor(
   ) {
     return null;
   }
-  return mcpPortKey(config, grant.user_id, version.id);
+  return mcpPortKey(config, grant.token);
 }
 
 const Meta = z.object({

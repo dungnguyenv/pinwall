@@ -45,7 +45,8 @@
  *   one end and the attribute's value, its key, at once, before `ready`. The viewer takes a port
  *   only from its top content frame's window and only with the key of its own grant
  *   (`ContentGrant.mcp_key`), so another document that ends up in the frame (a share link's page,
- *   another artifact's) cannot hand it one. Calls (`McpPortRequest`) and their
+ *   another artifact's) cannot hand it one. The viewer answers a port it takes with `mcp-ready`;
+ *   without that within `MCP_READY_TIMEOUT_MS`, the page's calls fail rather than wait. Calls (`McpPortRequest`) and their
  *   answers (`McpPortReply`) travel only on that port, so an answer reaches only the document
  *   that asked, and is lost if that document is gone. The viewer closes the ports it holds when
  *   it shows another version.
@@ -66,6 +67,8 @@ export const ANNOTATOR_GLOBAL = '__pinwallAnnotator';
 export const READ_ONLY_ATTRIBUTE = 'data-pinwall-read-only';
 /** The attribute of the annotator's script tag that gives the page its MCP tool functions. */
 export const MCP_ATTRIBUTE = 'data-pinwall-mcp';
+/** How long the annotator waits for `mcp-ready` before the page's calls fail. */
+export const MCP_READY_TIMEOUT_MS = 10_000;
 /** Longest MCP port key (a base64url HMAC-SHA256 is 43). */
 export const MCP_KEY_MAX_CHARS = 64;
 /** Longest tool name a call carries. */
@@ -250,6 +253,8 @@ export type McpErrorCode = z.infer<typeof McpErrorCode>;
 
 /** The answer to a call, on the same port: the tool's `CallToolResult`, or why there is none. */
 export const McpPortReply = z.discriminatedUnion('type', [
+  /** The viewer took the port: calls on it will be answered. Sent once, first. */
+  z.object({ ...envelope, type: z.literal('mcp-ready') }),
   z.object({
     ...envelope,
     type: z.literal('mcp-result'),

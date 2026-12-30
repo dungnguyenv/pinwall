@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { allowMcpTools, callMcpTool } from '../../api/mcp-tools.ts';
 import { McpChannel, type McpView } from './mcp-channel.ts';
 
@@ -20,20 +20,28 @@ export function useMcpTools(
   view: McpView;
   onMcpPort: ((port: MessagePort, key: string) => void) | undefined;
 } {
-  const versionId = version?.id ?? null;
+  // The version whose page may call tools. A renewed grant for it keeps the channel and adds its
+  // key (below), so the key is read through a ref rather than starting the channel over.
+  const toolsVersion = version !== null && mcpKey !== undefined ? version.id : null;
   const [channel, setChannel] = useState<McpChannel | null>(null);
+  const keyRef = useRef(mcpKey);
+  keyRef.current = mcpKey;
   useEffect(() => {
-    if (versionId === null || mcpKey === undefined) {
+    const key = keyRef.current;
+    if (toolsVersion === null || key === undefined) {
       setChannel(null);
       return;
     }
-    const next = new McpChannel(versionId, mcpKey, {
+    const next = new McpChannel(toolsVersion, key, {
       call: (body, signal) => callMcpTool(artifactId, body, signal),
       allow: (body) => allowMcpTools(artifactId, body),
     });
     setChannel(next);
     return () => next.close();
-  }, [artifactId, versionId, mcpKey]);
+  }, [artifactId, toolsVersion]);
+  useEffect(() => {
+    if (channel !== null && mcpKey !== undefined) channel.allowKey(mcpKey);
+  }, [channel, mcpKey]);
   const view = useSyncExternalStore(
     channel?.subscribe ?? noop,
     channel?.getSnapshot ?? (() => NONE),

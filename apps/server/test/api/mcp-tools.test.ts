@@ -160,14 +160,25 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
       expect(grant.status).toBe(200);
       return { key: grant.body.mcp_key, html: await (await ctx.request(grant.body.url)).text() };
     };
-    // The page's tag and the viewer's grant carry the same key, for this viewer and version only.
+    // The page's tag and the viewer's grant carry the same key, for this one grant only.
     const mine = await served(artifact.id, viewer.cookie);
     expect(mine.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(mine.html).toContain(`data-pinwall-mcp="${mine.key}"`);
-    expect((await served(artifact.id, viewer.cookie)).key).toBe(mine.key);
+    const renewed = await served(artifact.id, viewer.cookie);
+    expect(renewed.key).toBeDefined();
+    expect(renewed.key).not.toBe(mine.key);
+    expect(renewed.html).toContain(`data-pinwall-mcp="${renewed.key}"`);
     const theirs = await served(artifact.id, owner.cookie);
     expect(theirs.key).toBeDefined();
     expect(theirs.key).not.toBe(mine.key);
+    // An API token gets the grant, but no key: its pages' ports would be refused.
+    const apiToken = await createUserToken(ctx, viewer.user.id);
+    const bearer = await ctx.request(
+      `/api/v1/artifacts/${artifact.id}/versions/1/preview`,
+      apiInit(ctx, { method: 'GET', bearer: apiToken }),
+    );
+    expect(bearer.status).toBe(200);
+    expect(await bearer.json()).not.toHaveProperty('mcp_key');
     const without = await served(plain.artifact.id, viewer.cookie);
     expect(without.key).toBeUndefined();
     expect(without.html).toContain('data-pinwall-annotator');

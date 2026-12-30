@@ -1,3 +1,4 @@
+import { MCP_READY_TIMEOUT_MS } from '@pinwall/shared/protocol';
 import { expect, test, vi } from 'vitest';
 import { bootOptions, start, useRuntime } from './helpers/runtime.ts';
 
@@ -32,6 +33,7 @@ function serve(port: MessagePort, answer: (call: Record<string, unknown>) => unk
     if (reply !== undefined) port.postMessage(reply);
   });
   port.start();
+  port.postMessage({ pinwall: 1, type: 'mcp-ready' });
   return calls;
 }
 
@@ -112,6 +114,23 @@ test('an existing window.cowork is left alone', () => {
   expect(w.cowork).toBe(own);
   expect(typeof w.pinwall?.mcp.callTool).toBe('function');
   cleanUp();
+});
+
+test('when the viewer never takes the port, calls fail instead of waiting', async () => {
+  cleanUp();
+  vi.useFakeTimers();
+  try {
+    const port = bootWithMcp() as MessagePort;
+    const first = w.cowork?.callMcpTool('mcp__a__b');
+    const caught = first?.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(MCP_READY_TIMEOUT_MS);
+    expect(await caught).toMatchObject({ code: 'failed' });
+    await expect(w.cowork?.callMcpTool('mcp__a__b')).rejects.toMatchObject({ code: 'failed' });
+    port.close();
+  } finally {
+    vi.useRealTimers();
+    cleanUp();
+  }
 });
 
 test('nested frames get nothing', () => {

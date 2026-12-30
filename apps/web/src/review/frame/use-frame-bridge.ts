@@ -156,6 +156,12 @@ class Bridge {
   /** Windows that posted a valid `ready`, bound to the frame id they named. */
   private readonly frames = new Map<Window, FrameRecord>();
   private opts: FrameBridgeOptions;
+  /**
+   * The top frame's MCP port that came before `onMcpPort` did: the page posts it as it loads,
+   * which can be before the viewer has made its channel. Handed over once the callback is set;
+   * a newer document's port replaces it.
+   */
+  private heldPort: { port: MessagePort; key: string } | null = null;
   private pinsKey: string;
   /** The grant the frame's document came from, and the newest one for the same version. */
   private loaded: Grant;
@@ -212,12 +218,19 @@ class Bridge {
     return () => {
       this.started = false;
       window.removeEventListener('message', this.onMessage);
+      this.heldPort?.port.close();
+      this.heldPort = null;
       this.clearMissing();
       this.clearReload();
     };
   }
 
   setOptions(opts: FrameBridgeOptions): void {
+    if (opts.onMcpPort !== undefined && this.heldPort !== null) {
+      const { port, key } = this.heldPort;
+      this.heldPort = null;
+      opts.onMcpPort(port, key);
+    }
     const modeChanged =
       opts.mode !== this.opts.mode ||
       Boolean(opts.onReturnFocus) !== Boolean(this.opts.onReturnFocus);
@@ -342,8 +355,12 @@ class Bridge {
       // Posted before `ready`. Only the top content frame's document gets the tool functions.
       const port = event.ports[0];
       if (port === undefined) return;
-      if (top && this.opts.onMcpPort !== undefined) this.opts.onMcpPort(port, msg.key);
-      else port.close();
+      if (!top) port.close();
+      else if (this.opts.onMcpPort !== undefined) this.opts.onMcpPort(port, msg.key);
+      else {
+        this.heldPort?.port.close();
+        this.heldPort = { port, key: msg.key };
+      }
       return;
     }
     if (msg.type === 'ready') {

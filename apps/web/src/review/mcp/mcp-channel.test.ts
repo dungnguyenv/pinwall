@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ApiError } from '../../api/client.ts';
-import { MAX_ARGUMENTS_CHARS, MAX_QUEUED, MAX_WAITING, McpChannel } from './mcp-channel.ts';
+import { MAX_ARGUMENTS_BYTES, MAX_QUEUED, MAX_WAITING, McpChannel } from './mcp-channel.ts';
 
 const OFFER = {
   artifact_name: 'Sprint board',
@@ -149,6 +149,17 @@ describe('McpChannel', () => {
     expect(codes).toEqual(['tool_unavailable', 'rate_limited', 'failed', 'failed']);
   });
 
+  test("a port it takes is told so; a renewed grant's key is taken too", async () => {
+    const { channel } = setUp();
+    const { port1: page, port2 } = new MessageChannel();
+    const told = new Promise((resolve) => {
+      page.onmessage = (event) => resolve(event.data);
+    });
+    channel.allowKey('renewed');
+    channel.addPort(port2, 'renewed');
+    await expect(told).resolves.toEqual({ pinwall: 1, type: 'mcp-ready' });
+  });
+
   test('a port with another key is closed, and its calls go nowhere', async () => {
     const { channel, call } = setUp();
     const { port1: page, port2 } = new MessageChannel();
@@ -176,8 +187,16 @@ describe('McpChannel', () => {
   test('a page writing to its port past the shim is held to the queue and size limits', async () => {
     // Calls that never answer, so the queue fills behind the ones in flight.
     const { channel, ask, call } = setUp({ call: () => new Promise(() => {}) });
-    const big = { x: 'y'.repeat(MAX_ARGUMENTS_CHARS) };
+    const big = { x: 'y'.repeat(MAX_ARGUMENTS_BYTES) };
     await expect(ask('mcp__a__b', big)).resolves.toMatchObject({ code: 'failed' });
+    // Under the limit in UTF-16 code units, over it in UTF-8 bytes.
+    const wide = { x: 'é'.repeat(MAX_ARGUMENTS_BYTES / 2 + 10) };
+    await expect(ask('mcp__a__b', wide)).resolves.toMatchObject({ code: 'failed' });
+    // Values a port copies but JSON cannot hold: a 16 MB buffer writes as `{}`.
+    for (const odd of [new ArrayBuffer(16 * 1024 * 1024), new Map([[1, 2]]), new Date(0)]) {
+      await expect(ask('mcp__a__b', { odd })).resolves.toMatchObject({ code: 'failed' });
+    }
+    expect(call).not.toHaveBeenCalled();
     const flood = Array.from({ length: 4 + MAX_QUEUED + 1 }, () => ask('mcp__a__b'));
     await expect(Promise.race(flood)).resolves.toMatchObject({ code: 'rate_limited' });
     expect(call).toHaveBeenCalledTimes(4);

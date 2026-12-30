@@ -95,7 +95,7 @@ Unset means off. Changing it takes a restart.
 | `name` | The `<server>` in page tool names: letters and digits, with single `-` or `_` between them, at most 40. Unique, ignoring case. |
 | `title` | What viewers see in the dialog. Default: `name`. |
 | `url` | The runtime's MCP endpoint, `https:` only. `http:` needs `PINWALL_MCP_ALLOW_HTTP=true`, for local development. |
-| `audience` | The token's `aud`. Default: `url`, so each runtime gets its own audience. Servers share an audience only at the same origin, as targets of one gateway. |
+| `audience` | The token's `aud`. Default: `url`, so each runtime gets its own audience. Servers may share an audience only at the same origin, and only when they are one runtime (targets of one gateway): a token for one is good at the other. Give separate runtimes behind one proxy their own audiences. |
 | `tools` | The allowlist: the page's tool name → the runtime's name for it. A tool not listed cannot be called. |
 | `connect_origins` | Optional. Origins of the runtime's "connect your account" links that Pinwall may show viewers (at most 10). Without them, viewers are told to connect but get no button. |
 
