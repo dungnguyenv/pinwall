@@ -54,7 +54,8 @@ export const AdminConfig = z.object({
       name: z.string(),
       title: z.string(),
       host: z.string(),
-      audience: z.string(),
+      /** The viewer token's `aud`; null when it is the server's URL, which is not shown. */
+      audience: z.string().nullable(),
       /** Page tool name → the runtime's name. */
       tools: z.record(z.string(), z.string()),
       connect_origins: z.array(z.string()),

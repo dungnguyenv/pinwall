@@ -229,7 +229,7 @@ export function describeConfig(config: Config): AdminConfig {
       name: m.name,
       title: m.title,
       host: new URL(m.url).host,
-      audience: m.audience,
+      audience: m.audience === m.url ? null : m.audience,
       tools: m.tools,
       connect_origins: m.connectOrigins,
     })),

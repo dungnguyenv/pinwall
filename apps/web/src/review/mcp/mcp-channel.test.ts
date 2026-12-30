@@ -1,0 +1,159 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ApiError } from '../../api/client.ts';
+import { MAX_WAITING, McpChannel } from './mcp-channel.ts';
+
+const OFFER = {
+  artifact_name: 'Sprint board',
+  publisher_name: 'Bình',
+  servers: [{ name: 'Linear', title: 'Linear', tools: ['list_issues'] }],
+  offer: 'abc',
+};
+
+function notApproved() {
+  return new ApiError(403, 'forbidden', 'Not approved', { reason: 'not_approved', ...OFFER });
+}
+
+const open: McpChannel[] = [];
+afterEach(() => {
+  for (const c of open.splice(0)) c.close();
+});
+
+/** A channel with one page port; `ask` sends a call from the page and resolves with the answer. */
+function setUp(backend: Partial<ConstructorParameters<typeof McpChannel>[1]> = {}) {
+  const call = vi.fn(backend.call ?? (async () => ({ content: [] })));
+  const allow = vi.fn(backend.allow ?? (async () => {}));
+  const channel = new McpChannel('v1', { call, allow });
+  open.push(channel);
+  const { port1: page, port2 } = new MessageChannel();
+  channel.addPort(port2);
+  const answers = new Map<string, (reply: unknown) => void>();
+  page.onmessage = (event) => answers.get((event.data as { id: string }).id)?.(event.data);
+  let n = 0;
+  const ask = (tool: string, args?: Record<string, unknown>) =>
+    new Promise<Record<string, unknown>>((resolve) => {
+      n += 1;
+      const id = `c${n}`;
+      answers.set(id, resolve as (reply: unknown) => void);
+      page.postMessage({ pinwall: 1, type: 'mcp-call', id, tool, arguments: args });
+    });
+  return { channel, call, allow, ask, page };
+}
+
+describe('McpChannel', () => {
+  test('a call goes to Pinwall for this version and its result goes back on its port', async () => {
+    const { ask, call } = setUp({ call: async () => ({ content: [], isError: false }) });
+    await expect(ask('mcp__Linear__list_issues', { a: 1 })).resolves.toEqual({
+      pinwall: 1,
+      type: 'mcp-result',
+      id: 'c1',
+      result: { content: [], isError: false },
+    });
+    expect(call.mock.calls[0]?.[0]).toEqual({
+      version_id: 'v1',
+      tool: 'mcp__Linear__list_issues',
+      arguments: { a: 1 },
+    });
+  });
+
+  test('a call not approved waits for the bar, then goes again once allowed', async () => {
+    let approved = false;
+    const { channel, ask, allow } = setUp({
+      call: async () => {
+        if (!approved) throw notApproved();
+        return { content: [{ type: 'text', text: 'ok' }] };
+      },
+      allow: async () => {
+        approved = true;
+      },
+    });
+    const answer = ask('mcp__Linear__list_issues');
+    await vi.waitFor(() => expect(channel.getSnapshot().approval).toEqual(OFFER));
+    expect(channel.getSnapshot().dialogOpen).toBe(false);
+    channel.review();
+    expect(channel.getSnapshot().dialogOpen).toBe(true);
+    await channel.allow();
+    expect(allow).toHaveBeenCalledWith({ version_id: 'v1', offer: 'abc' });
+    expect(channel.getSnapshot()).toMatchObject({ approval: null, dialogOpen: false });
+    await expect(answer).resolves.toMatchObject({ type: 'mcp-result' });
+  });
+
+  test('Not now fails the waiting calls as not approved', async () => {
+    const { channel, ask } = setUp({ call: async () => Promise.reject(notApproved()) });
+    const answer = ask('mcp__Linear__list_issues');
+    await vi.waitFor(() => expect(channel.getSnapshot().approval).not.toBeNull());
+    channel.decline();
+    await expect(answer).resolves.toMatchObject({ type: 'mcp-error', code: 'not_approved' });
+    expect(channel.getSnapshot().approval).toBeNull();
+  });
+
+  test(`at most ${MAX_WAITING} calls wait; the rest fail at once`, async () => {
+    const { channel, ask } = setUp({ call: async () => Promise.reject(notApproved()) });
+    const answers = Array.from({ length: MAX_WAITING + 1 }, () => ask('mcp__Linear__list_issues'));
+    await expect(Promise.race(answers)).resolves.toMatchObject({ code: 'not_approved' });
+    channel.decline();
+    await Promise.all(answers);
+  });
+
+  test('a changed offer replaces what the dialog shows, and Allow throws', async () => {
+    const next = { ...OFFER, offer: 'def' };
+    const { channel, ask } = setUp({
+      call: async () => Promise.reject(notApproved()),
+      allow: async () => {
+        throw new ApiError(409, 'conflict', 'Changed', { reason: 'offer_changed', ...next });
+      },
+    });
+    void ask('mcp__Linear__list_issues');
+    await vi.waitFor(() => expect(channel.getSnapshot().approval).not.toBeNull());
+    await expect(channel.allow()).rejects.toThrow('Changed');
+    expect(channel.getSnapshot().approval?.offer).toBe('def');
+  });
+
+  test('auth_required fails the call and shows the connect bar', async () => {
+    const { channel, ask } = setUp({
+      call: async () => {
+        throw new ApiError(403, 'forbidden', 'Connect', {
+          reason: 'auth_required',
+          server: 'Linear',
+          title: 'Linear',
+          connect_url: 'https://runtime.example/connect',
+        });
+      },
+    });
+    await expect(ask('mcp__Linear__list_issues')).resolves.toMatchObject({
+      code: 'auth_required',
+    });
+    expect(channel.getSnapshot().connect).toEqual({
+      server: 'Linear',
+      title: 'Linear',
+      connect_url: 'https://runtime.example/connect',
+      opened: false,
+    });
+    channel.connectOpened();
+    expect(channel.getSnapshot().connect?.opened).toBe(true);
+  });
+
+  test('other failures map to the page codes', async () => {
+    const errors = [
+      new ApiError(409, 'conflict', 'x', { reason: 'tool_unavailable' }),
+      new ApiError(429, 'rate_limited', 'x'),
+      new ApiError(502, 'bad_gateway', 'x', { outcome: 'unreachable' }),
+      new Error('boom'),
+    ];
+    const { ask } = setUp({
+      call: async () => {
+        throw errors.shift();
+      },
+    });
+    const codes = [];
+    for (let i = 0; i < 4; i += 1) codes.push((await ask('mcp__a__b')).code);
+    expect(codes).toEqual(['tool_unavailable', 'rate_limited', 'failed', 'failed']);
+  });
+
+  test('a message that is not a call is ignored', async () => {
+    const { page, call, ask } = setUp();
+    page.postMessage({ pinwall: 1, type: 'mcp-call', id: 'x' });
+    page.postMessage('hello');
+    await ask('mcp__a__b');
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});

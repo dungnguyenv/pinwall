@@ -197,6 +197,11 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
     expect(jwks.keys).toHaveLength(1);
     expect(jwks.keys[0]).toMatchObject({ kty: 'EC', crv: 'P-256', alg: 'ES256', use: 'sig' });
     expect(jwks.keys[0]).not.toHaveProperty('d');
+    const pub = (await (await ctx.request('/api/v1/config/public')).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(pub.mcp_tools).toBe(true);
   });
 
   test('checks run in order and nothing reaches the runtime before every one passes', async () => {
@@ -442,6 +447,11 @@ describe('MCP tools switched off', () => {
   test('no issuer is published and no tool can be called', async () => {
     expect((await ctx.request('/viewer-tokens/jwks.json')).status).toBe(404);
     expect((await ctx.request('/viewer-tokens/.well-known/openid-configuration')).status).toBe(404);
+    const pub = (await (await ctx.request('/api/v1/config/public')).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(pub).not.toHaveProperty('mcp_tools');
     const owner = await createSignedInUser(ctx);
     const { artifact, version } = await publishFiles(ctx, owner.user, { 'index.html': page() });
     const res = await restClient(ctx, owner.cookie).post<ErrorJson>(

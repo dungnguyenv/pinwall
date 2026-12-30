@@ -16,6 +16,8 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel,
+  onCancel,
   tone = 'default',
   children,
   confirmDisabled = false,
@@ -27,6 +29,10 @@ export function ConfirmDialog({
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  /** The Cancel button's text, when it is a choice of its own ("Not now"). */
+  cancelLabel?: string;
+  /** Runs when Cancel is pressed, before the dialog closes; not on Escape or a click beside it. */
+  onCancel?(): void;
   tone?: 'default' | 'danger';
   /** Controls under the body, such as a field the person must fill in before Confirm works. */
   children?: ReactNode;
@@ -108,8 +114,8 @@ export function ConfirmDialog({
             </div>
             <div className={FOOTER_CLASS}>
               <AlertDialog.Cancel asChild>
-                <Button variant="secondary" disabled={busy}>
-                  {t('web.common.cancel')}
+                <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                  {cancelLabel ?? t('web.common.cancel')}
                 </Button>
               </AlertDialog.Cancel>
               <Button
