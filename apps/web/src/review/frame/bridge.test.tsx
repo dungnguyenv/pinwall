@@ -674,3 +674,41 @@ test('the return hint counts from when the annotator is ready, not from focus', 
   act(() => vi.advanceTimersByTime(RETURN_HINT_MS));
   expect(returnHint()).toBeNull();
 });
+
+test('the top frame’s MCP port waits for a channel that takes it; a nested one is closed', () => {
+  const offered: string[] = [];
+  let taking = false;
+  const onMcpPort = (_port: MessagePort, key: string) => {
+    offered.push(key);
+    return taking;
+  };
+  const s = setup({ onMcpPort });
+  const post = (source: Window, key: string) => {
+    const { port1, port2 } = new MessageChannel();
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        data: { pinwall: 1, type: 'mcp-port', key },
+        source,
+        ports: [port2],
+      }),
+    );
+    return port1;
+  };
+
+  post(nestedWindow(s.frame()), 'nested');
+  expect(offered).toEqual([]);
+
+  // Not taken (the viewer's channel is still the previous version's): offered again each render.
+  post(s.frame().contentWindow as Window, 'k1');
+  expect(offered).toEqual(['k1']);
+  s.rerender({ onMcpPort });
+  expect(offered).toEqual(['k1', 'k1']);
+
+  // A newer document's port replaces it; once taken, it is not offered again.
+  post(s.frame().contentWindow as Window, 'k2');
+  taking = true;
+  s.rerender({ onMcpPort });
+  s.rerender({ onMcpPort });
+  expect(offered).toEqual(['k1', 'k1', 'k2', 'k2']);
+});

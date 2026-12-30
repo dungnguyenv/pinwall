@@ -15,9 +15,11 @@ import { reviewServer } from '../support/review-servers.ts';
  * first answer it gets, or `none`.
  */
 const FORGE = `<output id="out">none</output><output id="has-cowork"></output>
+<output id="has-key"></output>
 <script>
   const tag = document.querySelector('script[data-pinwall-mcp]');
   const key = tag ? tag.getAttribute('data-pinwall-mcp') : 'forged-key';
+  document.getElementById('has-key').textContent = tag ? 'own key' : 'no key';
   const channel = new MessageChannel();
   channel.port1.onmessage = (event) => {
     document.getElementById('out').textContent = String(event.data && event.data.type);
@@ -35,6 +37,7 @@ const PAGE = (n: number) => `<!doctype html>
     <title>Live data</title>
   </head>
   <body>
+    <h1>Version ${n}</h1>
     <button id="go">Load</button>
     <output id="result">idle</output>
     <iframe src="nested.html" title="nested"></iframe>
@@ -92,23 +95,32 @@ test('only the viewer’s own top document gets an MCP channel', async ({ page, 
 
   // A nested frame of the same grant has the key, but is not the top document.
   const nested = frame.frameLocator('iframe[title="nested"]');
+  // The nested frame is served under the same grant, so it has the very key the top document has.
+  await expect(nested.locator('#has-key')).toHaveText('own key');
   await expect(nested.locator('#has-cowork')).toHaveText('undefined');
   await quietPeriod(page);
   await expect(nested.locator('#out')).toHaveText('none');
   expect((await runtimeCalls(server.mcpPort)).length).toBe(before + 1);
 
-  // After a reload, and on a new version from the same publisher, the call runs without asking.
+  // After a reload the call runs without asking.
   await page.reload();
   await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
   await frame.locator('#go').click();
   await expect(frame.locator('#result')).toHaveText('ok {"echo":{"n":1}}');
+
+  // A new version from the same publisher arrives while the tab is open: the viewer switches to
+  // it in place, with a new channel for the new grant, and the call runs without asking.
+  await page.evaluate(() => {
+    (window as { __noReload?: boolean }).__noReload = true;
+  });
   await publishInline(
     api,
     { 'index.html': PAGE(2), 'nested.html': '<p>nested</p>' },
     { artifact_id: v1.artifact_id, expected_version_id: v1.version_id },
   );
-  await page.goto(`/a/${v1.artifact_id}`);
-  await expect(page.locator('[data-annotator="ready"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose version, showing v2' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Version 2' })).toBeVisible();
+  expect(await page.evaluate(() => (window as { __noReload?: boolean }).__noReload)).toBe(true);
   await frame.locator('#go').click();
   await expect(frame.locator('#result')).toHaveText('ok {"echo":{"n":2}}');
   await expect(page.getByText('This page wants to use your accounts')).not.toBeVisible();
@@ -135,6 +147,7 @@ test('only the viewer’s own top document gets an MCP channel', async ({ page, 
     location.href = url;
   }, opened.json.content.url);
   await expect(frame.getByText('Another artifact.')).toBeVisible();
+  await expect(frame.locator('#has-key')).toHaveText('no key');
   await expect(frame.locator('#has-cowork')).toHaveText('undefined');
   await quietPeriod(page);
   await expect(frame.locator('#out')).toHaveText('none');

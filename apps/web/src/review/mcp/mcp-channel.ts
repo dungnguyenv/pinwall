@@ -44,17 +44,32 @@ interface Call {
   arguments: Record<string, unknown> | undefined;
 }
 
-/** Whether `value` is plain JSON data: no `ArrayBuffer`, `Map`, `Date`, `Blob` or other clone. */
-function isJson(value: unknown, budget: { left: number }): boolean {
+/** Deepest nesting of objects and arrays the arguments may have. */
+const MAX_ARGUMENT_DEPTH = 32;
+
+/**
+ * Whether `value` is plain JSON data: no `ArrayBuffer`, `Map`, `Date`, `Blob` or other clone,
+ * and no array holes (`every` would skip them; JSON writes each as `null`). Every value counts
+ * against `budget`, and an array longer than what is left is refused before it is walked.
+ */
+function isJson(value: unknown, budget: { left: number }, depth = 0): boolean {
   budget.left -= 1;
   if (budget.left < 0) return false;
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((item) => isJson(item, budget));
-  if (typeof value !== 'object') return false;
+  if (typeof value !== 'object' || depth >= MAX_ARGUMENT_DEPTH) return false;
+  if (Array.isArray(value)) {
+    if (value.length > budget.left) return false;
+    for (let i = 0; i < value.length; i += 1) {
+      if (!(i in value) || !isJson(value[i], budget, depth + 1)) return false;
+    }
+    return true;
+  }
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
-  return Object.values(value).every((item) => isJson(item, budget));
+  const keys = Object.keys(value);
+  if (keys.length > budget.left) return false;
+  return keys.every((key) => isJson((value as Record<string, unknown>)[key], budget, depth + 1));
 }
 
 /**
@@ -63,10 +78,15 @@ function isJson(value: unknown, budget: { left: number }): boolean {
  * a `MessagePort` copies; only the JSON copy is kept.
  */
 function jsonArguments(args: Record<string, unknown>): Record<string, unknown> | null {
-  if (!isJson(args, { left: MAX_ARGUMENT_VALUES })) return null;
-  const text = JSON.stringify(args);
-  if (new TextEncoder().encode(text).length > MAX_ARGUMENTS_BYTES) return null;
-  return JSON.parse(text) as Record<string, unknown>;
+  try {
+    if (!isJson(args, { left: MAX_ARGUMENT_VALUES })) return null;
+    const text = JSON.stringify(args);
+    if (new TextEncoder().encode(text).length > MAX_ARGUMENTS_BYTES) return null;
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    // A getter cannot be cloned onto a port, but whatever throws here is refused, not a crash.
+    return null;
+  }
 }
 
 const EMPTY: McpView = { approval: null, dialogOpen: false, connect: null };
@@ -123,11 +143,9 @@ export class McpChannel {
    * Takes a document's port when it comes with this grant's key; the oldest is closed once there
    * are more than `MAX_PORTS`.
    */
-  readonly addPort = (port: MessagePort, key: string) => {
-    if (this.closed || !this.keys.has(key)) {
-      port.close();
-      return;
-    }
+  readonly addPort = (port: MessagePort, key: string): boolean => {
+    // Not ours: left open for the channel of the grant it belongs to, which may come next.
+    if (this.closed || !this.keys.has(key)) return false;
     this.ports.push(port);
     if (this.ports.length > MAX_PORTS) this.dropPort(this.ports.shift() as MessagePort);
     port.postMessage({ pinwall: PROTOCOL_VERSION, type: 'mcp-ready' });
@@ -150,6 +168,7 @@ export class McpChannel {
       this.queue.push(call);
       this.pump();
     };
+    return true;
   };
 
   /** The bar's button: opens the dialog. */

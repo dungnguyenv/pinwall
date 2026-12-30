@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { allowMcpTools, callMcpTool } from '../../api/mcp-tools.ts';
 import { McpChannel, type McpView } from './mcp-channel.ts';
 
@@ -18,15 +18,17 @@ export function useMcpTools(
 ): {
   channel: McpChannel | null;
   view: McpView;
-  onMcpPort: ((port: MessagePort, key: string) => void) | undefined;
+  onMcpPort: ((port: MessagePort, key: string) => boolean) | undefined;
 } {
+  // Layout effects, run before the bridge's: the channel and its keys are in place before the
+  // frame can load a document of the new grant and post its port.
   // The version whose page may call tools. A renewed grant for it keeps the channel and adds its
   // key (below), so the key is read through a ref rather than starting the channel over.
   const toolsVersion = version !== null && mcpKey !== undefined ? version.id : null;
   const [channel, setChannel] = useState<McpChannel | null>(null);
   const keyRef = useRef(mcpKey);
   keyRef.current = mcpKey;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = keyRef.current;
     if (toolsVersion === null || key === undefined) {
       setChannel(null);
@@ -39,7 +41,7 @@ export function useMcpTools(
     setChannel(next);
     return () => next.close();
   }, [artifactId, toolsVersion]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (channel !== null && mcpKey !== undefined) channel.allowKey(mcpKey);
   }, [channel, mcpKey]);
   const view = useSyncExternalStore(

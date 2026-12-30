@@ -62,10 +62,12 @@ export interface FrameBridgeOptions {
   onReturnFocus?(): void;
   onScrolled?(f: { x: number; y: number }): void;
   /**
-   * The top content frame handed over its MCP channel (`mcp-port`). Without this callback the
-   * port is closed at once, so the page's calls fail rather than wait.
+   * The top content frame handed over its MCP channel (`mcp-port`). True when the viewer took
+   * it; false (or no callback yet) leaves it with the bridge, which offers it again on the next
+   * render, since the viewer's channel for a version the frame just switched to may not exist
+   * yet. A port nobody takes stays unanswered, and the page's calls fail after its own timeout.
    */
-  onMcpPort?(port: MessagePort, key: string): void;
+  onMcpPort?(port: MessagePort, key: string): boolean;
 }
 
 export interface FrameBridge {
@@ -157,8 +159,8 @@ class Bridge {
   private readonly frames = new Map<Window, FrameRecord>();
   private opts: FrameBridgeOptions;
   /**
-   * The top frame's MCP port that came before `onMcpPort` did: the page posts it as it loads,
-   * which can be before the viewer has made its channel. Handed over once the callback is set;
+   * The top frame's MCP port that no channel has taken yet: the page posts it as it loads, which
+   * can be before the viewer has a channel for its grant. Offered again on every `setOptions`;
    * a newer document's port replaces it.
    */
   private heldPort: { port: MessagePort; key: string } | null = null;
@@ -228,8 +230,7 @@ class Bridge {
   setOptions(opts: FrameBridgeOptions): void {
     if (opts.onMcpPort !== undefined && this.heldPort !== null) {
       const { port, key } = this.heldPort;
-      this.heldPort = null;
-      opts.onMcpPort(port, key);
+      if (opts.onMcpPort(port, key)) this.heldPort = null;
     }
     const modeChanged =
       opts.mode !== this.opts.mode ||
@@ -355,12 +356,13 @@ class Bridge {
       // Posted before `ready`. Only the top content frame's document gets the tool functions.
       const port = event.ports[0];
       if (port === undefined) return;
-      if (!top) port.close();
-      else if (this.opts.onMcpPort !== undefined) this.opts.onMcpPort(port, msg.key);
-      else {
-        this.heldPort?.port.close();
-        this.heldPort = { port, key: msg.key };
+      if (!top) {
+        port.close();
+        return;
       }
+      this.heldPort?.port.close();
+      this.heldPort = null;
+      if (this.opts.onMcpPort?.(port, msg.key) !== true) this.heldPort = { port, key: msg.key };
       return;
     }
     if (msg.type === 'ready') {

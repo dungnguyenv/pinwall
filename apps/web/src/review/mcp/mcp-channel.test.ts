@@ -160,10 +160,10 @@ describe('McpChannel', () => {
     await expect(told).resolves.toEqual({ pinwall: 1, type: 'mcp-ready' });
   });
 
-  test('a port with another key is closed, and its calls go nowhere', async () => {
+  test('a port with another key is not taken, and its calls go nowhere', async () => {
     const { channel, call } = setUp();
     const { port1: page, port2 } = new MessageChannel();
-    channel.addPort(port2, 'not-the-key');
+    expect(channel.addPort(port2, 'not-the-key')).toBe(false);
     const answers: unknown[] = [];
     page.onmessage = (event) => answers.push(event.data);
     page.postMessage({ pinwall: 1, type: 'mcp-call', id: 'c1', tool: 'mcp__a__b' });
@@ -193,7 +193,21 @@ describe('McpChannel', () => {
     const wide = { x: 'é'.repeat(MAX_ARGUMENTS_BYTES / 2 + 10) };
     await expect(ask('mcp__a__b', wide)).resolves.toMatchObject({ code: 'failed' });
     // Values a port copies but JSON cannot hold: a 16 MB buffer writes as `{}`.
-    for (const odd of [new ArrayBuffer(16 * 1024 * 1024), new Map([[1, 2]]), new Date(0)]) {
+    // A sparse array: `every` skips its holes, JSON writes 500 KB of nulls.
+    const sparse = new Array(100_000);
+    // One hole among values: `[1, <empty>, 3]`.
+    const holed = [1, 2, 3];
+    delete holed[1];
+    let deep: Record<string, unknown> = {};
+    for (let i = 0; i < 200; i += 1) deep = { d: deep };
+    for (const odd of [
+      new ArrayBuffer(16 * 1024 * 1024),
+      new Map([[1, 2]]),
+      new Date(0),
+      sparse,
+      holed,
+      deep,
+    ]) {
       await expect(ask('mcp__a__b', { odd })).resolves.toMatchObject({ code: 'failed' });
     }
     expect(call).not.toHaveBeenCalled();
