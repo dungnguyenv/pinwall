@@ -318,6 +318,7 @@ function Review({
   const mcp = useMcpTools(
     artifactId,
     held !== null && shownVersion?.number === held.n ? shownVersion : null,
+    held?.grant.mcp_key,
   );
   const bridge = useFrameBridge(held?.grant.url ?? '', {
     pins,

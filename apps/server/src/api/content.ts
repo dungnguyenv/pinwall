@@ -16,6 +16,7 @@ import { type Scope, scopeOf } from '../domain/spaces.ts';
 import { getCurrentVersion, getVersionByNumber } from '../domain/versions.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { t } from '../lib/i18n.ts';
+import { mcpKeyFor } from '../mcp-tools/tools.ts';
 import { IdParam, VersionNumber } from './pagination.ts';
 
 const error = (description: string) => ({
@@ -157,6 +158,8 @@ export function registerContentRoutes(api: OpenAPIHono<AppEnv>): void {
       expires_at: grant.expires_at,
       isolation: deps.config.isolation.mode,
     };
+    const mcpKey = mcpKeyFor(deps.config, grant, version);
+    if (mcpKey !== null) body.mcp_key = mcpKey;
     return c.json(body, 200, noStore);
   });
 

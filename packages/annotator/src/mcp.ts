@@ -46,7 +46,7 @@ function defineOnce(target: object, name: string, value: unknown): void {
  * Gives `win` its MCP functions and posts its port to `top`. Does nothing without
  * `MessageChannel`. Returns what closes the channel.
  */
-export function installMcp(win: Window, top: Window): () => void {
+export function installMcp(win: Window, top: Window, key: string): () => void {
   const w = win as Win;
   if (MessageChannelClass === undefined) return () => {};
   const channel = new MessageChannelClass();
@@ -67,7 +67,7 @@ export function installMcp(win: Window, top: Window): () => void {
     if (reply.type === 'mcp-result') waiting.resolve(reply.result);
     else waiting.reject(failure(reply.code, reply.message));
   });
-  top.postMessage({ pinwall: PROTOCOL_VERSION, type: 'mcp-port' }, '*', [channel.port2]);
+  top.postMessage({ pinwall: PROTOCOL_VERSION, type: 'mcp-port', key }, '*', [channel.port2]);
 
   const callTool: CallTool = (name, args) =>
     new PromiseClass<CallToolResult>((resolve, reject) => {

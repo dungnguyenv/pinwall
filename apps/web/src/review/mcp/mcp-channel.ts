@@ -9,6 +9,13 @@ export const MAX_PORTS = 8;
 export const MAX_WAITING = 8;
 /** Calls sent to Pinwall at once, as the server lets one person hold no more. */
 export const MAX_IN_FLIGHT = 4;
+/**
+ * Calls queued behind those, across every port. A page that writes to its port directly, past
+ * the annotator's own limit, gets `rate_limited` beyond this rather than filling the viewer's memory.
+ */
+export const MAX_QUEUED = 32;
+/** Largest arguments a call may carry, as JSON: the server takes no larger body. */
+export const MAX_ARGUMENTS_CHARS = 60_000;
 
 /** What the viewer shows about the page's tool calls. */
 export interface McpView {
@@ -35,6 +42,15 @@ interface Call {
   arguments: Record<string, unknown> | undefined;
 }
 
+/** Whether `args` is over `MAX_ARGUMENTS_CHARS` as JSON, or cannot be written as JSON at all. */
+function tooLarge(args: Record<string, unknown>): boolean {
+  try {
+    return JSON.stringify(args).length > MAX_ARGUMENTS_CHARS;
+  } catch {
+    return true;
+  }
+}
+
 const EMPTY: McpView = { approval: null, dialogOpen: false, connect: null };
 
 function reasonOf(error: ApiError): unknown {
@@ -53,12 +69,16 @@ export class McpChannel {
   private waiting: Call[] = [];
   private inFlight = 0;
   private closed = false;
+  /** The viewer chose Not now: calls not approved fail at once, until the version changes. */
+  private declined = false;
   private readonly abort = new AbortController();
   private view: McpView = EMPTY;
   private readonly subscribers = new Set<() => void>();
 
   constructor(
     private readonly versionId: string,
+    /** The key of the viewer's grant (`ContentGrant.mcp_key`); a port with another is refused. */
+    private readonly key: string,
     private readonly backend: McpBackend,
   ) {}
 
@@ -69,9 +89,12 @@ export class McpChannel {
 
   readonly getSnapshot = () => this.view;
 
-  /** Takes a document's port; the oldest is closed once there are more than `MAX_PORTS`. */
-  readonly addPort = (port: MessagePort) => {
-    if (this.closed) {
+  /**
+   * Takes a document's port when it comes with this grant's key; the oldest is closed once there
+   * are more than `MAX_PORTS`.
+   */
+  readonly addPort = (port: MessagePort, key: string) => {
+    if (this.closed || key !== this.key) {
       port.close();
       return;
     }
@@ -80,12 +103,21 @@ export class McpChannel {
     port.onmessage = (event: MessageEvent) => {
       const parsed = McpPortRequest.safeParse(event.data);
       if (!parsed.success || this.closed) return;
-      this.queue.push({
+      const call: Call = {
         port,
         id: parsed.data.id,
         tool: parsed.data.tool,
         arguments: parsed.data.arguments,
-      });
+      };
+      if (this.queue.length >= MAX_QUEUED) {
+        this.fail(call, 'rate_limited', 'Too many tool calls are waiting');
+        return;
+      }
+      if (call.arguments !== undefined && tooLarge(call.arguments)) {
+        this.fail(call, 'failed', 'The arguments are too large');
+        return;
+      }
+      this.queue.push(call);
       this.pump();
     };
   };
@@ -118,8 +150,12 @@ export class McpChannel {
     this.pump();
   };
 
-  /** The bar's or the dialog's Not now: the waiting calls fail as not approved. */
+  /**
+   * The bar's or the dialog's Not now: the waiting calls fail as not approved, and so does every
+   * later one until the viewer shows another version or reloads, without asking again.
+   */
   readonly decline = () => {
+    this.declined = true;
     for (const call of this.waiting) this.fail(call, 'not_approved', 'Not allowed');
     this.waiting = [];
     this.publish({ approval: null, dialogOpen: false });
@@ -181,7 +217,7 @@ export class McpChannel {
       const reason = reasonOf(error);
       if (error.status === 403 && reason === 'not_approved') {
         const offer = McpOffer.safeParse(error.details);
-        if (!offer.success || this.waiting.length >= MAX_WAITING) {
+        if (!offer.success || this.declined || this.waiting.length >= MAX_WAITING) {
           this.fail(call, 'not_approved', error.message);
           return;
         }

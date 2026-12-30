@@ -987,6 +987,16 @@ describe('PINWALL_MCP_SERVERS', () => {
     }
   });
 
+  test('servers of one runtime may share an audience', () => {
+    const c = loadConfig(
+      withServers([
+        server({ audience: 'gw' }),
+        server({ name: 'GitHub', url: 'https://gateway.example/other', audience: 'gw' }),
+      ]),
+    );
+    expect(c.mcpServers.map((m) => m.audience)).toEqual(['gw', 'gw']);
+  });
+
   test('refuses bad values, naming the server and field and never the URL', () => {
     const cases: [unknown[], RegExp][] = [
       [[server({ name: 'a__b' })], /server "a__b": name /],
@@ -1004,6 +1014,13 @@ describe('PINWALL_MCP_SERVERS', () => {
         /connect_complete_url is not a server field/,
       ],
       [[server(), server({ name: 'linear' })], /server "linear": name is used by another server/],
+      [
+        [
+          server({ audience: 'shared' }),
+          server({ name: 'GitHub', url: 'https://gh.example/mcp', audience: 'shared' }),
+        ],
+        /server "GitHub": audience is used by a server at another origin/,
+      ],
       [[{ url: 'https://x', tools: { a: 'a' } }], /servers\[0\]: name is required/],
     ];
     for (const [servers, pattern] of cases) {

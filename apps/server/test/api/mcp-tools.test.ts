@@ -154,16 +154,28 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
     const { owner, viewer, artifact } = await setUp();
     const plain = await publishFiles(ctx, owner.user, { 'index.html': '<p>no tools</p>' });
     const served = async (id: string, cookie: string) => {
-      const grant = await restClient(ctx, cookie).get<{ url: string }>(
+      const grant = await restClient(ctx, cookie).get<{ url: string; mcp_key?: string }>(
         `/artifacts/${id}/versions/1/preview`,
       );
       expect(grant.status).toBe(200);
-      return (await ctx.request(grant.body.url)).text();
+      return { key: grant.body.mcp_key, html: await (await ctx.request(grant.body.url)).text() };
     };
-    expect(await served(artifact.id, viewer.cookie)).toContain('data-pinwall-mcp');
+    // The page's tag and the viewer's grant carry the same key, for this viewer and version only.
+    const mine = await served(artifact.id, viewer.cookie);
+    expect(mine.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(mine.html).toContain(`data-pinwall-mcp="${mine.key}"`);
+    expect((await served(artifact.id, viewer.cookie)).key).toBe(mine.key);
+    const theirs = await served(artifact.id, owner.cookie);
+    expect(theirs.key).toBeDefined();
+    expect(theirs.key).not.toBe(mine.key);
     const without = await served(plain.artifact.id, viewer.cookie);
-    expect(without).toContain('data-pinwall-annotator');
-    expect(without).not.toContain('data-pinwall-mcp');
+    expect(without.key).toBeUndefined();
+    expect(without.html).toContain('data-pinwall-annotator');
+    expect(without.html).not.toContain('data-pinwall-mcp');
+    const raw = await restClient(ctx, viewer.cookie).get<{ mcp_key?: string }>(
+      `/artifacts/${artifact.id}/versions/1/preview?mode=raw`,
+    );
+    expect(raw.body.mcp_key).toBeUndefined();
 
     const { token } = await createShareLink(ctx.deps, owner.user, artifact.id, {
       versionId: null,
@@ -178,6 +190,7 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
     const page = await (await ctx.request(url)).text();
     expect(page).toContain('data-pinwall-annotator');
     expect(page).not.toContain('data-pinwall-mcp');
+    expect(page).not.toContain(mine.key);
   });
 
   test('the issuer publishes its discovery document and keys', async () => {
@@ -355,9 +368,21 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
       connect_url: `${CONNECT_ORIGIN}/authorize?request_uri=x`,
     });
 
-    runtime.tools.list_issues = { kind: 'connect', url: 'https://evil.example/phish' };
-    const hidden = await call(viewer.cookie, artifact.id, body);
-    expect(hidden.body.error.details).toMatchObject({ reason: 'auth_required', connect_url: null });
+    const host = new URL(CONNECT_ORIGIN).host;
+    for (const url of [
+      'https://evil.example/phish',
+      // Same origin, but not a web page, or with credentials in it.
+      `blob:${CONNECT_ORIGIN}/0b7c1c9e-0000-4000-8000-000000000000`,
+      `${CONNECT_ORIGIN.replace('//', '//user:pw@')}/authorize`,
+      `https://${host}.evil.example/authorize`,
+    ]) {
+      runtime.tools.list_issues = { kind: 'connect', url };
+      const hidden = await call(viewer.cookie, artifact.id, body);
+      expect(hidden.body.error.details, url).toMatchObject({
+        reason: 'auth_required',
+        connect_url: null,
+      });
+    }
   });
 
   test("the tool's own error is its answer; a refusal or too much is a setup problem", async () => {
@@ -386,6 +411,18 @@ describe.each(dialects)('MCP tool calls on %s', (dialect) => {
     expect(refused.status).toBe(502);
     expect(refused.body.error.details).toEqual({ outcome: 'refused' });
     expect(logs.some((line) => line.includes('check its token settings'))).toBe(true);
+  });
+
+  test('a session the runtime keeps is ended after the call', async () => {
+    const { viewer, artifact, versionId } = await setUp();
+    await approve(viewer.cookie, artifact.id, versionId);
+    runtime.sessionful = true;
+    const res = await call(viewer.cookie, artifact.id, {
+      version_id: versionId,
+      tool: 'mcp__Linear__list_issues',
+    });
+    expect(res.status).toBe(200);
+    expect(runtime.ended).toEqual(['session-1']);
   });
 
   test('a runtime that cannot be reached', async () => {

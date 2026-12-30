@@ -35,6 +35,13 @@ export interface FakeRuntime {
   tools: Record<string, ToolBehaviour>;
   /** Refuse every request with 403, as AgentCore answers any token problem. */
   refuseAll: boolean;
+  /**
+   * Answer with an `mcp-session-id` as a runtime that keeps sessions does, and take `DELETE`.
+   * The sessions are pretend: every request is still answered on its own.
+   */
+  sessionful: boolean;
+  /** The session ids Pinwall ended with `DELETE`. */
+  ended: string[];
   close(): Promise<void>;
 }
 
@@ -99,6 +106,8 @@ export async function startFakeRuntime(o: {
     calls: [],
     tools: {},
     refuseAll: false,
+    sessionful: false,
+    ended: [],
     close: async () => {},
   };
 
@@ -120,6 +129,14 @@ export async function startFakeRuntime(o: {
         return;
       }
       runtime.claims.push(claims);
+      if (runtime.sessionful) {
+        if (req.method === 'DELETE') {
+          runtime.ended.push(String(req.headers['mcp-session-id']));
+          res.writeHead(200).end();
+          return;
+        }
+        res.setHeader('mcp-session-id', 'session-1');
+      }
 
       const mcp = new McpServer(
         { name: 'fake-runtime', version: '0.0.0' },

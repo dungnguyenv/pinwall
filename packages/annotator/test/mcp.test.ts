@@ -19,7 +19,7 @@ function bootWithMcp(o: { parent?: Window | null } = {}): MessagePort | null {
   ) => {
     if ((message as { type?: string }).type === 'mcp-port') port = transfer?.[0] as MessagePort;
   }) as typeof window.postMessage);
-  start({ ...bootOptions, mcp: true, ...o });
+  start({ ...bootOptions, mcpKey: 'k3y', ...o });
   return port;
 }
 
@@ -51,6 +51,11 @@ test('the page calls through its port and gets the result or a coded error', asy
   cleanUp();
   const port = bootWithMcp();
   expect(port).not.toBeNull();
+  expect(vi.mocked(window.postMessage).mock.calls[0]?.[0]).toEqual({
+    pinwall: 1,
+    type: 'mcp-port',
+    key: 'k3y',
+  });
   const calls = serve(port as MessagePort, (call) =>
     call.tool === 'mcp__Linear__list_issues'
       ? { pinwall: 1, type: 'mcp-result', id: call.id, result: { content: [], isError: false } }

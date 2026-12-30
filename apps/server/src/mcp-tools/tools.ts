@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { MAX_DECLARED_MCP_TOOLS, type McpOffer, parseMcpToolName } from '@pinwall/shared';
 import { z } from 'zod';
 import type { Db } from '../auth/passkeys.ts';
 import type { Config, McpServerConfig } from '../config/types.ts';
 import type { VersionRow } from '../db/schema.ts';
+import { deriveKey } from '../lib/crypto.ts';
 
 /** A tool a version declares and the admin allows. */
 export interface AllowedTool {
@@ -16,6 +17,42 @@ export interface AllowedTool {
   runtimeTool: string;
   /** What a grant for it is stored as: `mcp:<server>/<tool>`. */
   capability: string;
+}
+
+/**
+ * The key a page's MCP port is accepted with (design §9): an HMAC of the viewer and the version
+ * under a key derived from the instance secret. The server puts it in the annotator's tag of that
+ * viewer's review grants for that version, and in the content grant the viewer reads, never in a
+ * URL. A document under any other grant (a share link, another artifact or version) has another
+ * key or none, so it cannot hand the viewer a port even from the top frame.
+ */
+export function mcpPortKey(
+  config: { secretKey: Buffer | null },
+  userId: string,
+  versionId: string,
+): string {
+  if (config.secretKey === null) throw new Error('The instance secret is not loaded');
+  return createHmac('sha256', deriveKey(config.secretKey, 'mcp-port'))
+    .update(`${userId}:${versionId}`)
+    .digest('base64url');
+}
+
+/** The port key of a review grant, or null when its page may not call tools. */
+export function mcpKeyFor(
+  config: Pick<Config, 'mcpServers'> & { secretKey: Buffer | null },
+  grant: { user_id: string | null; share_link_id: string | null; mode?: string },
+  version: VersionRow,
+): string | null {
+  if (
+    config.mcpServers.length === 0 ||
+    grant.user_id === null ||
+    grant.share_link_id !== null ||
+    grant.mode === 'raw' ||
+    declaredTools(version).length === 0
+  ) {
+    return null;
+  }
+  return mcpPortKey(config, grant.user_id, version.id);
 }
 
 const Meta = z.object({

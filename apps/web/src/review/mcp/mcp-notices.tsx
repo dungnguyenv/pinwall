@@ -70,7 +70,7 @@ export function McpNotices({
                   onClick={channel.connectOpened}
                   className={`${ACTION} inline-flex items-center bg-primary text-primary-fg`}
                 >
-                  {t('web.mcp.connect.connect')}
+                  {t('web.mcp.connect.connectAt', { host: new URL(connect.connect_url).host })}
                 </a>
               )}
               <button

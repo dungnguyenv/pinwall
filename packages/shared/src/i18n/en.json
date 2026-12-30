@@ -1163,7 +1163,7 @@
   "web.mcp.approval.notNow": "Not now",
   "web.mcp.connect.bar": "Connect {{title}} to see live data on this page",
   "web.mcp.connect.barNoLink": "Connect your {{title}} account to see live data on this page. Ask your administrator how.",
-  "web.mcp.connect.connect": "Connect",
+  "web.mcp.connect.connectAt": "Connect at {{host}}",
   "web.mcp.connect.reload": "Reload page",
   "web.mcp.connect.dismiss": "Dismiss",
   "web.settings.connectedPages": "Connected pages",

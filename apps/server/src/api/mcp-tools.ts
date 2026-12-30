@@ -111,7 +111,7 @@ const listGrantsRoute = createRoute({
   tags: ['mcp-tools'],
   summary: 'List the pages you allowed to use your accounts',
   description:
-    'Each artifact whose pages you allowed to call MCP tools as you, with the tools and the publishers you trusted. `artifact_name` is null for an artifact you can no longer open. Browser sessions only.',
+    'Each artifact whose pages you allowed to call MCP tools as you, with the tools and the publishers you trusted. `artifact_name` is null, and `publishers` empty, for an artifact you can no longer open. Browser sessions only.',
   middleware: [requireSession] as MiddlewareHandler<AppEnv>[],
   security,
   responses: {
@@ -356,9 +356,13 @@ export function registerMcpToolRoutes(api: OpenAPIHono<AppEnv>): void {
       items.push({
         artifact_id: artifactId,
         artifact_name: name,
-        publishers: [...new Set(list.map((row) => row.publisher_id))].map(
-          (publisherId) => publishers.get(publisherId)?.name ?? null,
-        ),
+        // What the person can no longer open is not described: only what they allowed, to revoke.
+        publishers:
+          name === null
+            ? []
+            : [...new Set(list.map((row) => row.publisher_id))].map(
+                (publisherId) => publishers.get(publisherId)?.name ?? null,
+              ),
         capabilities: [...new Set(list.map((row) => row.capability))].sort(),
         created_at: Math.max(...list.map((row) => row.created_at)),
       });
@@ -391,7 +395,10 @@ function connectUrl(url: string | null, origins: readonly string[]): string | nu
   if (url === null) return null;
   try {
     const parsed = new URL(url);
-    return origins.includes(parsed.origin) ? parsed.href : null;
+    // The origin of `blob:https://a.example/…` is https://a.example, so the scheme is checked too.
+    const web = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    const credentials = parsed.username !== '' || parsed.password !== '';
+    return web && !credentials && origins.includes(parsed.origin) ? parsed.href : null;
   } catch {
     return null;
   }

@@ -29,7 +29,10 @@ sign-in to the outside service (their Linear OAuth grant, for example) and makes
 never holds an outside account's credentials, and the token never reaches a browser.
 
 A viewer allows a page once, in Pinwall's own dialog. The approval covers the page's tools for later
-versions from the same publisher; a version from someone else asks again.
+versions from the same publisher; a version from someone else asks again. Approvals name the page's
+tools, not the runtime behind them: when you point a tool at another runtime or another runtime
+tool, approvals stay, as the dialog tells viewers. To have viewers approve again, give the tool a new
+name in `tools`, which pages then declare.
 
 Pages call tools only in the review viewer, for people signed in to Pinwall. A share link, a raw
 link and an API token never call tools. The database gets one new table, `artifact_grants`, for the
@@ -92,7 +95,7 @@ Unset means off. Changing it takes a restart.
 | `name` | The `<server>` in page tool names: letters and digits, with single `-` or `_` between them, at most 40. Unique, ignoring case. |
 | `title` | What viewers see in the dialog. Default: `name`. |
 | `url` | The runtime's MCP endpoint, `https:` only. `http:` needs `PINWALL_MCP_ALLOW_HTTP=true`, for local development. |
-| `audience` | The token's `aud`. Default: `url`, so each runtime gets its own audience. |
+| `audience` | The token's `aud`. Default: `url`, so each runtime gets its own audience. Servers share an audience only at the same origin, as targets of one gateway. |
 | `tools` | The allowlist: the page's tool name → the runtime's name for it. A tool not listed cannot be called. |
 | `connect_origins` | Optional. Origins of the runtime's "connect your account" links that Pinwall may show viewers (at most 10). Without them, viewers are told to connect but get no button. |
 
@@ -143,9 +146,11 @@ async function load() {
   click. It names the artifact, its publisher and each tool, and says that the page can read what
   the tools return. **Allow** allows every tool the page declares that you configured; the calls that
   waited then go through every check again. **Not now** fails them.
-- **An account to connect** shows "Connect *Linear* to see live data on this page". **Connect**
-  opens the runtime's link in a new tab, only when the link's origin is in `connect_origins`; the
-  bar then offers **Reload page**.
+- **An account to connect** shows "Connect *Linear* to see live data on this page". **Connect at
+  *host*** opens the runtime's link in a new tab, only when it is an http(s) link without
+  credentials whose origin is in `connect_origins`; the bar then offers **Reload page**.
+- **Not now** holds until the viewer reloads or opens another version: the page's later calls fail
+  with `not_approved` without asking again.
 - **Settings, Connected pages** lists the pages a person allowed and revokes one or all. Revoking
   does not sign them out of the outside service.
 

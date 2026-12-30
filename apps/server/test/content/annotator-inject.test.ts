@@ -17,7 +17,7 @@ function transformContext(baseUrl = BASE) {
     version: {} as VersionRow,
     path: 'index.html',
     baseUrl,
-    mcpTools: false,
+    mcpKey: null,
   };
 }
 
@@ -195,13 +195,15 @@ describe('large documents', () => {
   });
 });
 
-test('a page that may call MCP tools gets the tag with data-pinwall-mcp', async () => {
-  expect(annotatorTag(BASE, { mcpTools: true })).toBe(
-    `<script src="${BASE}__pinwall/annotator.js" data-pinwall-annotator data-pinwall-mcp></script>`,
+test('a page that may call MCP tools gets the tag with its port key', async () => {
+  expect(annotatorTag(BASE, { mcpKey: 'k3y_-AZ' })).toBe(
+    `<script src="${BASE}__pinwall/annotator.js" data-pinwall-annotator data-pinwall-mcp="k3y_-AZ"></script>`,
   );
+  // A key that is not base64url is never written into the attribute.
+  expect(annotatorTag(BASE, { mcpKey: '"><x' })).not.toContain('data-pinwall-mcp');
   const out = await injectAnnotator(Buffer.from('<p>x</p>'), {
     ...transformContext(),
-    mcpTools: true,
+    mcpKey: 'k3y',
   });
-  expect(out.toString()).toBe(`${annotatorTag(BASE, { mcpTools: true })}<p>x</p>`);
+  expect(out.toString()).toBe(`${annotatorTag(BASE, { mcpKey: 'k3y' })}<p>x</p>`);
 });

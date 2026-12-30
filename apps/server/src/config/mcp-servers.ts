@@ -162,6 +162,8 @@ export function parseMcpServers(
   const problems: string[] = [];
   const servers: McpServerConfig[] = [];
   const names = new Set<string>();
+  /** Audience → the origin of the first server that uses it. */
+  const audiences = new Map<string, string>();
   list.forEach((item, index) => {
     const label = labelOf(item, index);
     const result = Entry.safeParse(item);
@@ -176,6 +178,16 @@ export function parseMcpServers(
     names.add(key);
     const checked = checkEntry(result.data, o.allowHttp);
     mine.push(...checked.problems);
+    if (checked.server) {
+      // A token for one runtime must not verify at another: servers share an audience only when
+      // they are the same runtime (one gateway with several targets), at the same origin.
+      const origin = new URL(checked.server.url).origin;
+      const seen = audiences.get(checked.server.audience);
+      if (seen !== undefined && seen !== origin) {
+        mine.push('audience is used by a server at another origin: each runtime needs its own');
+      }
+      if (seen === undefined) audiences.set(checked.server.audience, origin);
+    }
     problems.push(...mine.map((problem) => `${label}: ${problem}`));
     if (mine.length === 0 && checked.server) servers.push(checked.server);
   });

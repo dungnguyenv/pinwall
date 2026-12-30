@@ -42,8 +42,10 @@
  *   (`MCP_ATTRIBUTE`), the annotator of the top content frame defines `window.cowork.callMcpTool`
  *   (unless the page has a `window.cowork`) and `window.pinwall.mcp.callTool` before the page's
  *   scripts run. Each document makes one `MessageChannel` and posts `mcp-port` to the viewer with
- *   one end, at once, before `ready`. The viewer takes a port only from its top content frame's
- *   window, and only for a version that declares tools. Calls (`McpPortRequest`) and their
+ *   one end and the attribute's value, its key, at once, before `ready`. The viewer takes a port
+ *   only from its top content frame's window and only with the key of its own grant
+ *   (`ContentGrant.mcp_key`), so another document that ends up in the frame (a share link's page,
+ *   another artifact's) cannot hand it one. Calls (`McpPortRequest`) and their
  *   answers (`McpPortReply`) travel only on that port, so an answer reaches only the document
  *   that asked, and is lost if that document is gone. The viewer closes the ports it holds when
  *   it shows another version.
@@ -64,6 +66,8 @@ export const ANNOTATOR_GLOBAL = '__pinwallAnnotator';
 export const READ_ONLY_ATTRIBUTE = 'data-pinwall-read-only';
 /** The attribute of the annotator's script tag that gives the page its MCP tool functions. */
 export const MCP_ATTRIBUTE = 'data-pinwall-mcp';
+/** Longest MCP port key (a base64url HMAC-SHA256 is 43). */
+export const MCP_KEY_MAX_CHARS = 64;
 /** Longest tool name a call carries. */
 export const MCP_TOOL_MAX_CHARS = 200;
 
@@ -212,8 +216,15 @@ export const PageToViewerMessage = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('scrolled'), frameId: MessageId, ...scrollFields }),
   /** The reviewer asked to move keyboard focus back to the review controls. */
   z.object({ ...envelope, type: z.literal('return-focus'), frameId: MessageId }),
-  /** This document's end of its MCP channel is the message's one transferred port. */
-  z.object({ ...envelope, type: z.literal('mcp-port') }),
+  /**
+   * This document's end of its MCP channel is the message's one transferred port. `key` is the
+   * value of the script tag's `data-pinwall-mcp`, which the viewer checks against its grant.
+   */
+  z.object({
+    ...envelope,
+    type: z.literal('mcp-port'),
+    key: z.string().check(z.minLength(1), z.maxLength(MCP_KEY_MAX_CHARS)),
+  }),
 ]);
 export type PageToViewerMessage = z.infer<typeof PageToViewerMessage>;
 

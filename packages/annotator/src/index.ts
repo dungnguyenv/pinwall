@@ -16,5 +16,5 @@ function scriptTag(): HTMLScriptElement | null {
 
 guard(() => {
   const tag = scriptTag();
-  boot(window, { scriptSrc: tag?.src || null, mcp: tag?.hasAttribute(MCP_ATTRIBUTE) === true });
+  boot(window, { scriptSrc: tag?.src || null, mcpKey: tag?.getAttribute(MCP_ATTRIBUTE) || null });
 })();

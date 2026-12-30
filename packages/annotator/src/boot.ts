@@ -54,10 +54,11 @@ export interface BootOptions {
    */
   parent?: Window | null;
   /**
-   * The script tag carries `data-pinwall-mcp`: the top content frame gives its page the MCP tool
-   * functions (`installMcp`). Other frames never do.
+   * The script tag's `data-pinwall-mcp`, the key the viewer takes this document's MCP port with:
+   * the top content frame gives its page the MCP tool functions (`installMcp`). Other frames
+   * never do.
    */
-  mcp?: boolean;
+  mcpKey?: string | null;
 }
 
 export interface Annotator {
@@ -166,7 +167,7 @@ export function boot(win: Window, opts: BootOptions): Annotator | null {
   let resizeObserver: ResizeObserver | null = null;
   const removers: (() => void)[] = [];
   // Before anything else the page could see: its scripts may call a tool as soon as they run.
-  if (opts.mcp === true && isTopContent) removers.push(installMcp(w, top));
+  if (opts.mcpKey && isTopContent) removers.push(installMcp(w, top, opts.mcpKey));
 
   const post = (msg: PageToViewerMessage) => postToViewer(top, msg);
 

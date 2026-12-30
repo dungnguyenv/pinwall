@@ -65,7 +65,7 @@ export interface FrameBridgeOptions {
    * The top content frame handed over its MCP channel (`mcp-port`). Without this callback the
    * port is closed at once, so the page's calls fail rather than wait.
    */
-  onMcpPort?(port: MessagePort): void;
+  onMcpPort?(port: MessagePort, key: string): void;
 }
 
 export interface FrameBridge {
@@ -342,7 +342,7 @@ class Bridge {
       // Posted before `ready`. Only the top content frame's document gets the tool functions.
       const port = event.ports[0];
       if (port === undefined) return;
-      if (top && this.opts.onMcpPort !== undefined) this.opts.onMcpPort(port);
+      if (top && this.opts.onMcpPort !== undefined) this.opts.onMcpPort(port, msg.key);
       else port.close();
       return;
     }

@@ -138,9 +138,20 @@ export async function callRuntimeTool(input: CallInput): Promise<CallOutcome> {
     }
     return { outcome: 'refused' };
   } finally {
+    // A runtime that keeps sessions is told this one is over (HTTP DELETE), best effort and
+    // briefly: one that does not support it, or does not answer, changes nothing for the caller.
+    if (transport.sessionId !== undefined) {
+      await Promise.race([
+        transport.terminateSession().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, SESSION_END_WAIT_MS).unref()),
+      ]);
+    }
     await client.close().catch(() => {});
   }
 }
+
+/** How long a call waits for the runtime to end its session. */
+const SESSION_END_WAIT_MS = 2_000;
 
 /** The URL of the first URL elicitation in a -32042 error's data, if it has one. */
 function elicitationUrl(data: unknown): string | null {
