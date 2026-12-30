@@ -16,6 +16,7 @@ import { requestId } from './http/request-id.ts';
 import { appSecurityHeaders } from './http/security-headers.ts';
 import { defaultWebDir, mountSpa } from './http/spa.ts';
 import { mountMcp } from './mcp/route.ts';
+import { mountViewerTokens } from './mcp-tools/routes.ts';
 import { mountOAuth } from './oauth/routes.ts';
 import { httpMetrics } from './ops/metrics.ts';
 import { PAGES_CSS, PAGES_CSS_PATH } from './pages/pages.css.ts';
@@ -130,6 +131,8 @@ export function buildApp(
   mountOAuth(app);
   // `/mcp`: bearer only (OAuth access token or API token), never cookies.
   mountMcp(app);
+  // `/viewer-tokens/*`: the public keys MCP runtimes verify viewer tokens with.
+  mountViewerTokens(app);
 
   mountSpa(app, deps.config.webDir ?? defaultWebDir(), deps.logger);
 

@@ -18,6 +18,22 @@ export interface WebhookConfig {
   owners: string[];
 }
 
+/** One MCP server pages may call tools of, as `PINWALL_MCP_SERVERS` gives it after validation. */
+export interface McpServerConfig {
+  /** What pages write in `mcp__<name>__<tool>`. Unique, case ignored. */
+  name: string;
+  /** Shown to viewers; `name` when none was given. */
+  title: string;
+  /** The runtime's MCP endpoint. May carry a token in its query: never shown or logged. */
+  url: string;
+  /** The viewer token's `aud`; `url` when none was given. */
+  audience: string;
+  /** The allowlist: the page's tool name → the runtime's name for it. */
+  tools: Record<string, string>;
+  /** Origins a connect URL may have; empty means no Connect button. */
+  connectOrigins: string[];
+}
+
 export interface Config {
   /** Origin only, no trailing slash, e.g. "https://pinwall.example". */
   publicOrigin: string;
@@ -98,6 +114,10 @@ export interface Config {
   webhooks: WebhookConfig[];
   /** `PINWALL_WEBHOOKS_ALLOW_HTTP`: an `http:` webhook URL was explicitly allowed. */
   webhooksAllowHttp: boolean;
+  /** `PINWALL_MCP_SERVERS`: the runtimes pages may call tools through; `[]` (off) when unset. */
+  mcpServers: McpServerConfig[];
+  /** `PINWALL_MCP_ALLOW_HTTP`: an `http:` runtime URL was explicitly allowed. */
+  mcpAllowHttp: boolean;
   limits: {
     maxUploadBytes: number;
     maxInlineBytes: number;

@@ -26,6 +26,8 @@ export const VersionSummary = z.object({
   /** For a restored version, the version it was copied from. */
   restored_from_version_id: z.string().nullable(),
   warnings: z.array(PublishWarning),
+  /** The MCP tools its entry page declares (`<meta name="pinwall:mcp-tools">`), as `mcp__<server>__<tool>`. */
+  mcp_tools: z.array(z.string()),
   created_by: z.string().nullable(),
   /** Who `created_by` is; null once that account is gone. */
   publisher: VersionPublisher.nullable(),

@@ -139,6 +139,49 @@ describe('theme color', () => {
   });
 });
 
+describe('declared MCP tools', () => {
+  const tag = (content: string) => `<meta name="pinwall:mcp-tools" content="${content}">`;
+
+  test('are read from the entry page, each once and in order', async () => {
+    const m = await html(
+      tag('mcp__Linear__list_issues  mcp__Linear__get_issue\nmcp__Linear__list_issues'),
+    );
+    expect(m.mcpTools).toEqual(['mcp__Linear__list_issues', 'mcp__Linear__get_issue']);
+    expect(m.warnings).toEqual([]);
+  });
+
+  test('only the entry page and only the first tag count', async () => {
+    const m = await extractMetadata(
+      files({
+        'index.html': `${tag('mcp__A__one')}${tag('mcp__B__two')}`,
+        'other.html': tag('mcp__C__three'),
+      }),
+      'index.html',
+    );
+    expect(m.mcpTools).toEqual(['mcp__A__one']);
+    expect((await html('<p>no tag</p>')).mcpTools).toEqual([]);
+  });
+
+  test('a malformed name is dropped with a warning', async () => {
+    const m = await html(tag('mcp__Linear__list_issues Linear.list mcp__a__b__c mcp____x'));
+    expect(m.mcpTools).toEqual(['mcp__Linear__list_issues', 'mcp__a__b__c']);
+    expect(m.warnings.map((w) => [w.code, w.file, w.url])).toEqual([
+      ['mcp_tool_ignored', 'index.html', 'Linear.list'],
+      ['mcp_tool_ignored', 'index.html', 'mcp____x'],
+    ]);
+    expect(m.warnings[0]?.message).toBe(
+      t('publish.warning.mcpToolIgnored', { file: 'index.html', name: 'Linear.list', max: 32 }),
+    );
+  });
+
+  test('at most 32 are kept', async () => {
+    const names = Array.from({ length: 34 }, (_, i) => `mcp__S__t${i}`);
+    const m = await html(tag(names.join(' ')));
+    expect(m.mcpTools).toEqual(names.slice(0, 32));
+    expect(m.warnings.map((w) => w.url)).toEqual(['mcp__S__t32', 'mcp__S__t33']);
+  });
+});
+
 describe('thumbnail', () => {
   test('from og:image, then the first image, raster only', async () => {
     const entry = (head: string) => `<html><head>${head}</head><body></body></html>`;
@@ -678,6 +721,7 @@ describe('untrusted input never throws and stays bounded', () => {
         thumbnailPath: null,
         text: '',
         warnings: [],
+        mcpTools: [],
       });
     }
     expect((await extractMetadata(files({ 'page.HTM': pdf }), 'page.HTM')).title).toBe('Fake');
@@ -691,6 +735,7 @@ describe('untrusted input never throws and stays bounded', () => {
       thumbnailPath: null,
       text: 'alpha',
       warnings: [],
+      mcpTools: [],
     });
   });
 

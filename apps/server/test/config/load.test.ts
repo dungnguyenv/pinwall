@@ -929,3 +929,107 @@ describe('webhooks', () => {
     ]);
   });
 });
+
+describe('PINWALL_MCP_SERVERS', () => {
+  const server = (o: Record<string, unknown> = {}) => ({
+    name: 'Linear',
+    url: 'https://gateway.example/mcp?key=SECRET-TOKEN',
+    tools: { list_issues: 'linear___list_issues' },
+    ...o,
+  });
+  const withServers = (servers: unknown[], env: Record<string, string> = {}) => ({
+    ...env,
+    PINWALL_MCP_SERVERS: JSON.stringify({ servers }),
+  });
+
+  test('unset is off', () => {
+    const c = loadConfig({});
+    expect(c.mcpServers).toEqual([]);
+    expect(c.mcpAllowHttp).toBe(false);
+  });
+
+  test('loads the design example from the variable and from a file, with defaults', () => {
+    const json = JSON.stringify({
+      servers: [
+        server({
+          title: 'Linear issues',
+          audience: 'https://gateway.example',
+          tools: { list_issues: 'linear___list_issues', get_issue: 'linear___get_issue' },
+          connect_origins: ['https://bedrock-agentcore.eu-west-1.amazonaws.com'],
+        }),
+        server({ name: 'GitHub', url: 'https://gh.example/mcp', tools: { whoami: 'gh___whoami' } }),
+      ],
+    });
+    const direct = loadConfig({ PINWALL_MCP_SERVERS: json });
+    const viaFile = loadConfig(
+      { PINWALL_MCP_SERVERS_FILE: '/run/mcp' },
+      { readFile: () => `${json}\n` },
+    );
+    for (const c of [direct, viaFile]) {
+      expect(c.mcpServers).toEqual([
+        {
+          name: 'Linear',
+          title: 'Linear issues',
+          url: 'https://gateway.example/mcp?key=SECRET-TOKEN',
+          audience: 'https://gateway.example',
+          tools: { list_issues: 'linear___list_issues', get_issue: 'linear___get_issue' },
+          connectOrigins: ['https://bedrock-agentcore.eu-west-1.amazonaws.com'],
+        },
+        {
+          name: 'GitHub',
+          title: 'GitHub',
+          url: 'https://gh.example/mcp',
+          audience: 'https://gh.example/mcp',
+          tools: { whoami: 'gh___whoami' },
+          connectOrigins: [],
+        },
+      ]);
+    }
+  });
+
+  test('refuses bad values, naming the server and field and never the URL', () => {
+    const cases: [unknown[], RegExp][] = [
+      [[server({ name: 'a__b' })], /server "a__b": name /],
+      [[server({ url: 'ftp://x' })], /server "Linear": url must be an absolute https/],
+      [[server({ url: 'https://u:p@x/mcp' })], /url must not contain a user name/],
+      [[server({ tools: {} })], /tools must list at least one tool/],
+      [[server({ tools: { 'a b': 'x' } })], /tools has a name/],
+      [[server({ tools: { ok: 'bad name' } })], /tools\.ok must be/],
+      [
+        [server({ connect_origins: ['https://x.example/path'] })],
+        /connect_origins must hold origins/,
+      ],
+      [
+        [server({ connect_complete_url: 'https://x' })],
+        /connect_complete_url is not a server field/,
+      ],
+      [[server(), server({ name: 'linear' })], /server "linear": name is used by another server/],
+      [[{ url: 'https://x', tools: { a: 'a' } }], /servers\[0\]: name is required/],
+    ];
+    for (const [servers, pattern] of cases) {
+      const issues = issuesOf(withServers(servers));
+      expect(issues, String(pattern)).toEqual([expect.stringMatching(pattern)]);
+      expect(issues.join('\n')).not.toContain('SECRET-TOKEN');
+    }
+    expect(issuesOf({ PINWALL_MCP_SERVERS: '{"servers": [ SECRET-TOKEN' })).toEqual([
+      expect.stringMatching(/^PINWALL_MCP_SERVERS: is not valid JSON/),
+    ]);
+    expect(issuesOf({ PINWALL_MCP_SERVERS: '[]' })).toEqual([
+      expect.stringMatching(/^PINWALL_MCP_SERVERS: must be a JSON object with a servers list/),
+    ]);
+  });
+
+  test('refuses an http: URL unless PINWALL_MCP_ALLOW_HTTP is true, and then warns', () => {
+    const http = withServers([server({ url: 'http://127.0.0.1:9/mcp' })]);
+    expect(issuesOf(http)).toEqual([
+      expect.stringMatching(
+        /^PINWALL_MCP_SERVERS: server "Linear": url must use https.*PINWALL_MCP_ALLOW_HTTP=true/,
+      ),
+    ]);
+    const allowed = loadConfig({ ...http, PINWALL_MCP_ALLOW_HTTP: 'true' });
+    expect(allowed.mcpServers).toHaveLength(1);
+    expect(allowed.warnings).toEqual([
+      expect.stringMatching(/PINWALL_MCP_ALLOW_HTTP.*"Linear".*unencrypted/),
+    ]);
+  });
+});

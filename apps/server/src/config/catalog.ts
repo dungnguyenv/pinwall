@@ -32,6 +32,7 @@ export const SECTION_TITLES: Record<ConfigSection, string> = {
   access: 'Roles and access',
   spaces: 'Spaces and sharing',
   actions: 'Webhook actions',
+  mcp_tools: 'MCP tools',
   limits: 'Upload limits',
   lifetimes: 'Lifetimes',
 };
@@ -52,6 +53,8 @@ const SECTION_INTROS: Record<ConfigSection, string> = {
     'Whether every member sees every project, or each person has a space of their own. Changing it takes a restart.',
   actions:
     'Webhooks an editor can attach to an artifact, so a button in the review viewer sends one HTTP request to a service you run, such as an agent that should pick the artifact up. Changing either variable takes a restart.',
+  mcp_tools:
+    'MCP runtimes, such as AWS AgentCore Gateway, that pages in the review viewer may call read-only tools through, as the signed-in viewer. Off while `PINWALL_MCP_SERVERS` is unset. See [MCP tools](mcp-tools.md). Changing either variable takes a restart.',
   limits:
     'The `*_BYTES` limits accept the size syntax above. A publish that goes over any limit is refused.',
   lifetimes: 'Durations accept the syntax above.',
@@ -453,6 +456,25 @@ export const CONFIG_VARS: readonly ConfigVar[] = [
     default: 'false',
     description:
       'Allow a webhook URL that starts with http:// instead of https://. Only for a service reached over a trusted network: the request, and any token in it, is sent unencrypted. Pinwall warns at start while a webhook uses it.',
+  },
+
+  // MCP tools
+  {
+    name: 'PINWALL_MCP_SERVERS',
+    section: 'mcp_tools',
+    secret: true,
+    default: null,
+    defaultNote: 'none (off)',
+    description:
+      'JSON of the form {"servers": [{"name", "title", "url", "audience", "tools", "connect_origins"}]}, at most 20 servers and 64 KiB. tools maps each tool name pages may call to the runtime\'s name for it, and only those can be called: list only tools that read. audience defaults to url.',
+  },
+  {
+    name: 'PINWALL_MCP_ALLOW_HTTP',
+    section: 'mcp_tools',
+    secret: false,
+    default: 'false',
+    description:
+      'Allow an MCP runtime URL or connect origin that starts with http:// instead of https://. Only for local development: viewer tokens are sent unencrypted. Pinwall warns at start while a server uses it.',
   },
 
   // Upload limits

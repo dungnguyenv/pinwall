@@ -8,12 +8,19 @@ const markdownCssBytes = Buffer.from(markdownCss);
 
 /**
  * Rewrites an HTML file of a review grant before it is served. `path` is the stored path of the
- * file and `baseUrl` the grant's base URL in the current isolation mode. Raw grants never pass
- * through it.
+ * file and `baseUrl` the grant's base URL in the current isolation mode. `mcpTools` is true when
+ * the page may call MCP tools: the feature is on, the grant is a signed-in person's (not a share
+ * link's) and the version declares tools. Raw grants never pass through it.
  */
 export type HtmlTransform = (
   html: Buffer,
-  ctx: { grant: ContentGrantRow; version: VersionRow; path: string; baseUrl: string },
+  ctx: {
+    grant: ContentGrantRow;
+    version: VersionRow;
+    path: string;
+    baseUrl: string;
+    mcpTools: boolean;
+  },
 ) => Buffer | Promise<Buffer>;
 
 /** A file Pinwall serves inside every grant, under `__pinwall/`. */

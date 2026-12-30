@@ -17,6 +17,7 @@ function transformContext(baseUrl = BASE) {
     version: {} as VersionRow,
     path: 'index.html',
     baseUrl,
+    mcpTools: false,
   };
 }
 
@@ -192,4 +193,15 @@ describe('large documents', () => {
     expect(injectionOffset(beyond)).toBeNull();
     expect(await injectAnnotator(beyond, transformContext())).toBe(beyond);
   });
+});
+
+test('a page that may call MCP tools gets the tag with data-pinwall-mcp', async () => {
+  expect(annotatorTag(BASE, { mcpTools: true })).toBe(
+    `<script src="${BASE}__pinwall/annotator.js" data-pinwall-annotator data-pinwall-mcp></script>`,
+  );
+  const out = await injectAnnotator(Buffer.from('<p>x</p>'), {
+    ...transformContext(),
+    mcpTools: true,
+  });
+  expect(out.toString()).toBe(`${annotatorTag(BASE, { mcpTools: true })}<p>x</p>`);
 });

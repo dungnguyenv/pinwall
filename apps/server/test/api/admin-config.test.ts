@@ -83,6 +83,7 @@ describe('describeConfig', () => {
       'PINWALL_S3_SECRET_ACCESS_KEY',
       'PINWALL_OIDC_CLIENT_SECRET',
       'PINWALL_WEBHOOKS',
+      'PINWALL_MCP_SERVERS',
     ]);
     expect(d.entries.every((e) => !e.secret || e.value === null)).toBe(true);
   });
@@ -191,6 +192,8 @@ describe('describeConfig', () => {
       'spaces PINWALL_PRIVACY_URL',
       'actions PINWALL_WEBHOOKS',
       'actions PINWALL_WEBHOOKS_ALLOW_HTTP',
+      'mcp_tools PINWALL_MCP_SERVERS',
+      'mcp_tools PINWALL_MCP_ALLOW_HTTP',
       'limits PINWALL_MAX_UPLOAD_BYTES',
       'limits PINWALL_MAX_INLINE_BYTES',
       'limits PINWALL_MAX_FILE_BYTES',

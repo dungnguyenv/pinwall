@@ -38,6 +38,15 @@
  *   mode while its top content frame shows such a page. A page without the flag takes comments
  *   as before; the flag is read when the annotator names its page, so it holds until the next
  *   `ready` or `navigated`.
+ * - MCP tools (design 2026-12-29, §9). When its script tag carries `data-pinwall-mcp`
+ *   (`MCP_ATTRIBUTE`), the annotator of the top content frame defines `window.cowork.callMcpTool`
+ *   (unless the page has a `window.cowork`) and `window.pinwall.mcp.callTool` before the page's
+ *   scripts run. Each document makes one `MessageChannel` and posts `mcp-port` to the viewer with
+ *   one end, at once, before `ready`. The viewer takes a port only from its top content frame's
+ *   window, and only for a version that declares tools. Calls (`McpPortRequest`) and their
+ *   answers (`McpPortReply`) travel only on that port, so an answer reaches only the document
+ *   that asked, and is lost if that document is gone. The viewer closes the ports it holds when
+ *   it shows another version.
  *
  * The schemas use only the functional API that `zod` and `zod/mini` share (`z.optional(s)`,
  * `s.check(z.maxLength(n))`, no chained `.max()` or `.optional()`): the annotator bundle builds
@@ -53,6 +62,10 @@ export const ANNOTATOR_PATH = '__pinwall/annotator.js';
 export const ANNOTATOR_GLOBAL = '__pinwallAnnotator';
 /** The attribute of a page's root element that makes the page read-only (see the contract). */
 export const READ_ONLY_ATTRIBUTE = 'data-pinwall-read-only';
+/** The attribute of the annotator's script tag that gives the page its MCP tool functions. */
+export const MCP_ATTRIBUTE = 'data-pinwall-mcp';
+/** Longest tool name a call carries. */
+export const MCP_TOOL_MAX_CHARS = 200;
 
 /** Characters of context kept on each side of a quoted text. */
 export const QUOTE_CONTEXT_CHARS = 32;
@@ -199,8 +212,48 @@ export const PageToViewerMessage = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('scrolled'), frameId: MessageId, ...scrollFields }),
   /** The reviewer asked to move keyboard focus back to the review controls. */
   z.object({ ...envelope, type: z.literal('return-focus'), frameId: MessageId }),
+  /** This document's end of its MCP channel is the message's one transferred port. */
+  z.object({ ...envelope, type: z.literal('mcp-port') }),
 ]);
 export type PageToViewerMessage = z.infer<typeof PageToViewerMessage>;
+
+/** A page's tool call, on its MCP port. `id` is the page's own, to match the answer. */
+export const McpPortRequest = z.object({
+  ...envelope,
+  type: z.literal('mcp-call'),
+  id: MessageId,
+  tool: z.string().check(z.minLength(1), z.maxLength(MCP_TOOL_MAX_CHARS)),
+  arguments: z.optional(z.record(z.string(), z.unknown())),
+});
+export type McpPortRequest = z.infer<typeof McpPortRequest>;
+
+/** Why a call failed, as the page's promise rejects with it (`error.code`). */
+export const McpErrorCode = z.enum([
+  'not_approved',
+  'auth_required',
+  'tool_unavailable',
+  'rate_limited',
+  'failed',
+]);
+export type McpErrorCode = z.infer<typeof McpErrorCode>;
+
+/** The answer to a call, on the same port: the tool's `CallToolResult`, or why there is none. */
+export const McpPortReply = z.discriminatedUnion('type', [
+  z.object({
+    ...envelope,
+    type: z.literal('mcp-result'),
+    id: MessageId,
+    result: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
+    ...envelope,
+    type: z.literal('mcp-error'),
+    id: MessageId,
+    code: McpErrorCode,
+    message: z.string().check(z.maxLength(500)),
+  }),
+]);
+export type McpPortReply = z.infer<typeof McpPortReply>;
 
 /** What the viewer tells the annotators. */
 export const ViewerToPageMessage = z.discriminatedUnion('type', [

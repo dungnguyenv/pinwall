@@ -38,6 +38,7 @@ export const BACKUP_TABLES = [
   'blobs',
   'share_links',
   'saved_shares',
+  'artifact_grants',
   'content_grants',
   'comments',
   'tombstones',
@@ -67,6 +68,7 @@ export const TABLE_KEYS: Record<BackupTable, readonly string[]> = {
   blobs: ['sha256'],
   share_links: ['id'],
   saved_shares: ['user_id', 'share_link_id'],
+  artifact_grants: ['user_id', 'artifact_id', 'capability', 'publisher_id'],
   content_grants: ['token'],
   comments: ['id'],
   tombstones: ['kind', 'key'],
@@ -81,6 +83,7 @@ export const TABLE_SINCE: Partial<Record<BackupTable, string>> = {
   instance_settings: '0003_spaces',
   folders: '0005_folders',
   saved_shares: '0006_saved_shares',
+  artifact_grants: '0010_artifact_grants',
 };
 
 /**

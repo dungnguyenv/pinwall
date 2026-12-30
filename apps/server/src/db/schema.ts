@@ -29,6 +29,7 @@ export interface Database {
   content_grants: ContentGrantsTable;
   share_links: ShareLinksTable;
   saved_shares: SavedSharesTable;
+  artifact_grants: ArtifactGrantsTable;
   comments: CommentsTable;
   leases: LeasesTable;
   tombstones: TombstonesTable;
@@ -305,6 +306,17 @@ export interface SavedSharesTable {
   artifact_name: string;
   sealed_token: string;
   saved_at: Fixed<number>;
+}
+
+/** What a viewer allowed an artifact's pages to do as them (`0010_artifact_grants`). */
+export interface ArtifactGrantsTable {
+  user_id: Fixed<string>;
+  artifact_id: Fixed<string>;
+  /** `mcp:<server>/<tool>`. */
+  capability: Fixed<string>;
+  /** The publisher the viewer trusted: a version by anyone else asks again. */
+  publisher_id: Fixed<string>;
+  created_at: Fixed<number>;
 }
 
 export type CommentStatus = 'open' | 'resolved';

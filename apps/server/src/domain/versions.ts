@@ -236,12 +236,16 @@ export async function commitVersion(
   return result;
 }
 
-/** A new version's `meta` JSON: its warnings, and the paths edited on the server, if any. */
+/**
+ * A new version's `meta` JSON: its warnings, the paths edited on the server and the MCP tools its
+ * entry page declares, if any.
+ */
 function versionMeta(input: VersionInput): string {
   const edits = input.serverEdits ?? [];
   return JSON.stringify({
     warnings: input.meta.warnings,
     ...(edits.length > 0 ? { server_edits: [...edits] } : {}),
+    ...(input.meta.mcpTools.length > 0 ? { mcp_tools: input.meta.mcpTools } : {}),
   });
 }
 

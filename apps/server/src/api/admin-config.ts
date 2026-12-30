@@ -4,6 +4,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../app.ts';
 import { requireAdmin } from '../auth/guards.ts';
 import type { Config } from '../config/types.ts';
+import { viewerTokenIssuer } from '../mcp-tools/viewer-token.ts';
 
 /**
  * One environment variable as the admin view shows it. A plain setting reads its effective value
@@ -168,6 +169,10 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
   secret('actions', 'PINWALL_WEBHOOKS', (c) => c.webhooks.length > 0),
   setting('actions', 'PINWALL_WEBHOOKS_ALLOW_HTTP', (c) => String(c.webhooksAllowHttp)),
 
+  // A runtime's URL may carry a token, so the value is never read back, only whether it is set.
+  secret('mcp_tools', 'PINWALL_MCP_SERVERS', (c) => c.mcpServers.length > 0),
+  setting('mcp_tools', 'PINWALL_MCP_ALLOW_HTTP', (c) => String(c.mcpAllowHttp)),
+
   setting('limits', 'PINWALL_MAX_UPLOAD_BYTES', (c) => String(c.limits.maxUploadBytes)),
   setting('limits', 'PINWALL_MAX_INLINE_BYTES', (c) => String(c.limits.maxInlineBytes)),
   setting('limits', 'PINWALL_MAX_FILE_BYTES', (c) => String(c.limits.maxFileBytes)),
@@ -220,6 +225,22 @@ export function describeConfig(config: Config): AdminConfig {
       host: new URL(w.url).host,
       owners: w.owners,
     })),
+    mcp_servers: config.mcpServers.map((m) => ({
+      name: m.name,
+      title: m.title,
+      host: new URL(m.url).host,
+      audience: m.audience,
+      tools: m.tools,
+      connect_origins: m.connectOrigins,
+    })),
+    viewer_tokens:
+      config.mcpServers.length === 0
+        ? null
+        : {
+            issuer: viewerTokenIssuer(config),
+            discovery_url: `${viewerTokenIssuer(config)}/.well-known/openid-configuration`,
+            jwks_url: `${viewerTokenIssuer(config)}/jwks.json`,
+          },
     warnings: redactedWarnings(config),
   };
 }

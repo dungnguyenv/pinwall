@@ -166,6 +166,12 @@ export function eachMatch(re: RegExp, text: string, fn: (match: RegExpExecArray)
   }
 }
 
+/** `MessageChannel` and `Error` as the script found them; undefined where there is none. */
+export const MessageChannelClass: typeof MessageChannel | undefined =
+  typeof MessageChannel === 'function' ? MessageChannel : undefined;
+export const ErrorClass: ErrorConstructor = Error;
+export const PromiseClass: PromiseConstructor = Promise;
+
 /** The URL constructor and `decodeURIComponent` as the script found them. */
 export const URLClass: typeof URL = URL;
 export const decodeComponent: (text: string) => string = decodeURIComponent;

@@ -29,6 +29,8 @@ export interface Metrics {
   uploadsRejected: Counter<'reason'>;
   /** `pinwall_job_runs_total`: scheduled job runs, `outcome` being `ok` or `error`. */
   jobRuns: Counter<'job' | 'outcome'>;
+  /** `pinwall_mcp_tool_calls_total`: tool calls pages made through Pinwall, by outcome. */
+  mcpToolCalls: Counter<'outcome'>;
 }
 
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30];
@@ -81,6 +83,13 @@ export function createMetrics(h: DbHandle, clock: Clock): Metrics {
     name: 'pinwall_job_runs_total',
     help: 'Scheduled job runs, by job and outcome.',
     labelNames: ['job', 'outcome'] as const,
+    registers,
+  });
+
+  const mcpToolCalls = new Counter({
+    name: 'pinwall_mcp_tool_calls_total',
+    help: 'MCP tool calls pages made through Pinwall that reached the runtime, by outcome.',
+    labelNames: ['outcome'] as const,
     registers,
   });
 
@@ -139,7 +148,16 @@ export function createMetrics(h: DbHandle, clock: Clock): Metrics {
     async () => (await readBlobTotals()).bytes,
   );
 
-  return { registry, httpRequests, httpDuration, publishes, uploadBytes, uploadsRejected, jobRuns };
+  return {
+    registry,
+    httpRequests,
+    httpDuration,
+    publishes,
+    uploadBytes,
+    uploadsRejected,
+    jobRuns,
+    mcpToolCalls,
+  };
 }
 
 /** Adds Node's process metrics (CPU, memory, event loop, GC) to `m`. The server does this once. */
