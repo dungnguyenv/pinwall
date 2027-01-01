@@ -22,7 +22,7 @@ export const VersionSummary = z.object({
   file_count: z.number().int(),
   total_bytes: z.number().int(),
   message: z.string().nullable(),
-  source: z.enum(['mcp', 'inline', 'api', 'web', 'restore']),
+  source: z.enum(['mcp', 'inline', 'api', 'web', 'edit', 'restore']),
   /** For a restored version, the version it was copied from. */
   restored_from_version_id: z.string().nullable(),
   warnings: z.array(PublishWarning),

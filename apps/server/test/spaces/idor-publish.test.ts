@@ -59,6 +59,22 @@ const restorepV1 = post(
   (i) => `/artifacts/${i.p}/versions/1/restore`,
   (i) => ({ expected_version_id: i.pV2 }),
 );
+const saveNotesOfp = post(
+  (i) => `/artifacts/${i.p}/document`,
+  (i) => ({ expected_version_id: i.pV2, path: 'notes.md', content: '# Notes by hand' }),
+);
+/** E's own artifact has one version; the case reads its id as the web app does. */
+const saveNotesOfe: Case['send'] = async (api, i) => {
+  const read = await api.get<{ version_id: string }>(
+    `/artifacts/${i.e}/versions/1/document?path=notes.md`,
+  );
+  if (read.status !== 200) return read;
+  return api.post(`/artifacts/${i.e}/document`, {
+    expected_version_id: read.body.version_id,
+    path: 'notes.md',
+    content: '# Notes by hand',
+  });
+};
 
 /** Every way to publish: team mode keeps 1.0 (any member), personal mode needs `publish`. */
 const PUBLISH: Case[] = [
@@ -76,6 +92,13 @@ const PUBLISH: Case[] = [
   c('E', 'restore version 1 of p', restorepV1, 201, 201),
   c('V', 'restore version 1 of p', restorepV1, 201, 403),
   c('S', 'restore version 1 of p', restorepV1, 201, 404),
+  c('E', 'save a document of p', saveNotesOfp, 201, 201),
+  c('V', 'save a document of p', saveNotesOfp, 201, 403),
+  c('S', 'save a document of p', saveNotesOfp, 201, 404),
+  c('E', 'save a document of e', saveNotesOfe, 201, 201),
+  c('A', 'save a document of e', saveNotesOfe, 201, 201),
+  c('V', 'save a document of e', saveNotesOfe, 201, 403),
+  c('S', 'save a document of e', saveNotesOfe, 201, 404),
 ];
 
 /**

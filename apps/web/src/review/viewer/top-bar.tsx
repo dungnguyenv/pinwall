@@ -1,6 +1,6 @@
 import { isWebhookAction } from '@pinwall/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink, GitCompareArrows, Send, Share } from 'lucide-react';
+import { ChevronRight, ExternalLink, GitCompareArrows, Pencil, Send, Share } from 'lucide-react';
 import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -8,7 +8,9 @@ import type { ApiError } from '../../api/client.ts';
 import type { ArtifactSummary, VersionList, VersionSummary } from '../../api/dto.ts';
 import { useProject } from '../../api/library.ts';
 import { useArtifactRights } from '../../api/spaces.ts';
+import { editPath } from '../../api/versions.ts';
 import { claimHeadingFocus, HeadingFocusContext } from '../../app/shell/page-header.tsx';
+import { useMediaQuery } from '../../lib/media.ts';
 import { ArtifactFormatBadge } from '../../library/artifact-format.tsx';
 import { folderPath } from '../../library/folders/folder-collection.tsx';
 import { EditTagsDialog } from '../../library/tags/edit-tags-dialog.tsx';
@@ -160,11 +162,12 @@ function WebhookButton({
 
 /**
  * The review screen's slim bar. Left: where the artifact lives and its name,
- * then the version and the tags. Right: screen sizes, Compare, comment mode,
- * comments, Share and More actions. On a phone it keeps the name, the version,
- * the tags, comment mode, comments and the menu, which takes Compare and
- * Share. The tags and the menu both open the tag editor, for whoever may
- * change the artifact.
+ * then the version and the tags. Right: screen sizes, Compare, Edit (on the
+ * newest version of a Markdown document, for whoever may publish), comment
+ * mode, comments, Share and More actions; a narrow window has Edit in the
+ * menu. On a phone it keeps the name, the version, the tags, comment mode,
+ * comments and the menu, which takes Compare and Share. The tags and the menu
+ * both open the tag editor, for whoever may change the artifact.
  */
 export function TopBar(p: TopBarProps) {
   const { t } = useTranslation();
@@ -172,7 +175,21 @@ export function TopBar(p: TopBarProps) {
   const [editingTags, setEditingTags] = useState(false);
   // The version the webhook action was pressed on; the confirmation keeps it if the review moves on.
   const [sendingVersion, setSendingVersion] = useState<VersionSummary | null>(null);
-  const mayEditTags = useArtifactRights(p.artifact).editArtifact;
+  const rights = useArtifactRights(p.artifact);
+  const mayEditTags = rights.editArtifact;
+  // Only the version on top can be edited: a save becomes the next one.
+  const mayEditDocument =
+    rights.publish &&
+    p.artifact.kind === 'markdown' &&
+    p.shown === p.artifact.current_version?.number;
+  // Below this the bar has no room for one more button beside the name: the menu has it.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const editItem =
+    !wide && mayEditDocument ? (
+      <MenuItem asChild icon={<Pencil />}>
+        <Link to={editPath(p.artifact.id)}>{t('web.document.edit')}</Link>
+      </MenuItem>
+    ) : null;
   const action = p.artifact.external_action;
   // The versions read so far; a next page means there are more than the first page holds.
   const versionCount = p.versions.hasNextPage
@@ -244,6 +261,17 @@ export function TopBar(p: TopBarProps) {
             </Link>
           </Button>
         )}
+        {wide && mayEditDocument ? (
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            leadingIcon={<Pencil />}
+            className="text-fg-muted hover:text-fg"
+          >
+            <Link to={editPath(p.artifact.id)}>{t('web.document.edit')}</Link>
+          </Button>
+        ) : null}
         {p.canComment ? (
           <CommentModeToggle on={p.commentMode} onToggle={p.onCommentMode} disabled={p.viewOnly} />
         ) : null}
@@ -286,6 +314,7 @@ export function TopBar(p: TopBarProps) {
                     </a>
                   </MenuItem>
                 )}
+                {editItem}
                 <MenuItem asChild icon={<GitCompareArrows />}>
                   <Link to={p.compareHref}>{t('web.review.compare')}</Link>
                 </MenuItem>
@@ -297,7 +326,9 @@ export function TopBar(p: TopBarProps) {
                   {t('web.review.share')}
                 </MenuItem>
               </>
-            ) : undefined
+            ) : (
+              editItem
+            )
           }
         />
         <ShareDialog

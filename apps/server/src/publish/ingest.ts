@@ -286,8 +286,8 @@ async function publishInline(
 }
 
 /**
- * Publishes the version `edit_artifact` makes on top of `expectedVersionId`, which must be the
- * current one. `prepare` works out what changes, by path: the new bytes, or null to leave the
+ * Publishes the version `edit_artifact` or a document save makes on top of `expectedVersionId`,
+ * which must be the current one. `prepare` works out what changes, by path: the new bytes, or null to leave the
  * file out (deleted). It runs in the publish's place (`inIngestSlot`, through `metered`), so the
  * stored files an edit reads and the texts it builds count toward how many publishes run at once;
  * without a place it never runs. Each changed path is stored with its new bytes, and every other

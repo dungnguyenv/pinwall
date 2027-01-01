@@ -317,6 +317,12 @@ describe.each(dialects)('rate refusals reveal nothing about other spaces on %s',
         api.post(`/artifacts/${id}/versions/1/restore`, { expected_version_id: 'ver_unknown' }),
     ],
     [
+      'publish: document',
+      RATE_RULES.publish,
+      (api, id) =>
+        api.post(`/artifacts/${id}/document`, { expected_version_id: 'ver_unknown', content: '' }),
+    ],
+    [
       'grant: preview',
       RATE_RULES.grant,
       (api, id) => api.get(`/artifacts/${id}/versions/1/preview`),

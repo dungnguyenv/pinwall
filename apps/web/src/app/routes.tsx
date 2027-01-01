@@ -30,6 +30,9 @@ const ReviewPage = lazy(() =>
 const ComparePage = lazy(() =>
   import('../review/compare/compare-page.tsx').then((m) => ({ default: m.ComparePage })),
 );
+const DocumentPage = lazy(() =>
+  import('../document/document-page.tsx').then((m) => ({ default: m.DocumentPage })),
+);
 const NotFoundPage = lazy(() =>
   import('../pages/not-found-page.tsx').then((m) => ({ default: m.NotFoundPage })),
 );
@@ -143,6 +146,7 @@ export function buildRoutes(): RouteObject[] {
         { path: 'a/:artifactId', element: <ReviewPage /> },
         { path: 'a/:artifactId/v/:n', element: <ReviewPage /> },
         { path: 'a/:artifactId/compare', element: <ComparePage /> },
+        { path: 'a/:artifactId/edit', element: <DocumentPage /> },
         {
           path: 'settings',
           element: <SettingsLayout />,

@@ -22,8 +22,9 @@ function quotasOf(actor: IngestActor): InFlightQuota[] {
 }
 
 /**
- * Takes a place for one more read by `actor` of whole stored files into memory: `read_file`, the
- * pages `list_comments` locates threads on, and the files a merge diff compares. Each holds up to
+ * Takes a place for one more read by `actor` of whole stored files into memory: `read_file`, a
+ * document opened to edit, the pages `list_comments` locates threads on, and the files a merge
+ * diff compares. Each holds up to
  * a few megabytes of text, and its parsed or split forms, while it runs; the rate rules count
  * calls, not how many run at once. So how many run at once is bounded per person
  * (`READS_PER_PERSON`) and in all (`READS_AT_ONCE`), on the counter publishes use

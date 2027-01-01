@@ -76,6 +76,8 @@ export const qk = {
    * own prefix: a number is never reused, so refreshing the list leaves it be.
    */
   version: (id: string, n: number | null) => ['version', id, n] as const,
+  /** The Markdown of version `n`'s entry page, as the editor opens it (`null`: none asked for). */
+  document: (id: string, n: number | null) => ['document', id, n] as const,
   /**
    * A content grant for one version (`null`: none chosen yet). Its own prefix,
    * not under `versions`: refreshing the version list must not hand the frame
@@ -112,6 +114,7 @@ export const qk = {
       ['artifact', id],
       ['versions', id],
       ['version', id],
+      ['document', id],
       ['preview', id],
       ['threads', 'artifact', id],
       ['share-links', id],

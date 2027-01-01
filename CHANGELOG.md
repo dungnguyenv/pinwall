@@ -20,6 +20,16 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   with an `id` and a `name`, `get_artifact` says it over MCP, and webhooks can use
   `{{version.publisher.id}}` and `{{version.publisher.name}}`. It is the account, never its email: an
   agent shows as the person it is connected for.
+- **Edit a Markdown document in the browser.** **Edit** on the review page opens the newest version
+  of a Markdown artifact, and **Save** publishes a new version. A version someone else publishes
+  meanwhile never replaces your text, and unsaved text is kept in the browser until you save it,
+  discard it or sign out. The version list says "edited by", and the API gives such a version the new
+  `source` `edit`. See
+  [Editing Markdown in the browser](docs/authoring.md#editing-markdown-in-the-browser).
+- **Edit a Markdown document over the REST API.** `GET /api/v1/artifacts/{id}/versions/{n}/document`
+  returns a Markdown file as text, and `POST /api/v1/artifacts/{id}/document` saves it as a new
+  version that keeps the other files. A save on top of an outdated version is refused, and an agent
+  cannot publish an older copy over the edit without being told of it.
 
 ### Changed
 

@@ -66,7 +66,7 @@ export interface VersionOut {
   number: number;
   file_count: number;
   total_bytes: number;
-  source: 'mcp' | 'inline' | 'api' | 'web' | 'restore';
+  source: 'mcp' | 'inline' | 'api' | 'web' | 'edit' | 'restore';
   /** Whose account published it, null once it is gone; people choose their name, so data. */
   publisher: VersionPublisher | null;
   /** What the publisher said about it; written by people, so data. */

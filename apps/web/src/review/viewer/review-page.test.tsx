@@ -229,7 +229,8 @@ test('the version switcher names who published each version', async () => {
   s.versions.splice(
     0,
     s.versions.length,
-    versionOf(7, { is_current: true }),
+    versionOf(8, { is_current: true }),
+    versionOf(7, { source: 'edit', created_by: 'usr_9', publisher: linh }),
     versionOf(6, { source: 'web', created_by: 'usr_9', publisher: linh }),
     versionOf(5, { source: 'mcp', created_by: 'usr_9', publisher: linh }),
     versionOf(4, { source: 'api', created_by: 'usr_9', publisher: linh }),
@@ -238,12 +239,13 @@ test('the version switcher names who published each version', async () => {
     versionOf(2, { source: 'web', created_by: 'usr_8', publisher: { id: 'usr_8', name: null } }),
     versionOf(1, { source: 'web', created_by: null, publisher: null }),
   );
-  s.artifact = { ...s.artifact, current_version: versionOf(7, { is_current: true }) };
+  s.artifact = { ...s.artifact, current_version: versionOf(8, { is_current: true }) };
   const { user } = renderRoute('/a/art_1', { me: reviewer });
   await user.click(await screen.findByRole('button', { name: /^Choose version/ }));
   const items = await screen.findAllByRole('menuitemradio');
   expect(items.map((item) => item.textContent?.split(' · ')[1])).toEqual([
     'by your agent',
+    'edited by Linh',
     'uploaded by Linh',
     'by Linh’s agent',
     'by Linh, through the API',

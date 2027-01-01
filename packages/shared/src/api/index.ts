@@ -8,6 +8,7 @@ export * from './common.ts';
 export * from './config.ts';
 export * from './content.ts';
 export * from './diff.ts';
+export * from './document.ts';
 export * from './events.ts';
 export * from './folders.ts';
 export * from './members.ts';

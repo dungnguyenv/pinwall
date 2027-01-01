@@ -64,8 +64,8 @@ export interface VersionInput {
   message: string | null;
   source: VersionSource;
   /**
-   * The paths `edit_artifact` replaced in, wrote or deleted to make this version; written to its
-   * `meta` as `server_edits` when there are any.
+   * The paths `edit_artifact` or a document save replaced in, wrote or deleted to make this
+   * version; written to its `meta` as `server_edits` when there are any.
    */
   serverEdits?: readonly string[];
 }

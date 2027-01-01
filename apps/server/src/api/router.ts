@@ -13,6 +13,7 @@ import { registerCommentRoutes } from './comments.ts';
 import { registerConfigRoutes } from './config.ts';
 import { registerContentRoutes } from './content.ts';
 import { registerDiffRoutes } from './diff.ts';
+import { registerDocumentRoutes } from './document.ts';
 import { registerEventRoutes } from './events.ts';
 import { registerFolderRoutes } from './folders.ts';
 import { registerMeRoutes } from './me.ts';
@@ -92,6 +93,7 @@ export function buildApiRouter(opts: { uploadIdleTimeoutMs?: number } = {}): Ope
   registerVersionRoutes(api);
   registerContentRoutes(api);
   registerDiffRoutes(api);
+  registerDocumentRoutes(api);
   registerCommentRoutes(api);
   registerShareRoutes(api);
   registerSharePublicRoutes(api);

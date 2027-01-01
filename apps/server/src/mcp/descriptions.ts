@@ -172,7 +172,7 @@ export const FIELDS = {
   commentId: 'The id of a comment (cmt_...), from list_comments.',
   versionId: 'The id of a version (ver_...), from get_artifact or the publish result.',
   replaceServerEdits:
-    'true publishes over the edits made on the server with edit_artifact. Set it once you have ' +
-    'merged the changes a refusal shows into your files, or when the user asks to discard those ' +
-    'edits. Without it, such a publish is refused, so that stale local files cannot undo them.',
+    'true publishes over the edits made on the server, with edit_artifact or by a person. Set it ' +
+    'once you have merged the changes a refusal shows into your files, or when the user asks to ' +
+    'discard those edits. Without it, such a publish is refused, so that stale local files cannot undo them.',
 } as const;

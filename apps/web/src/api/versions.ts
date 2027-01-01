@@ -24,6 +24,11 @@ export function reviewPath(artifactId: string, n?: number | null): string {
   return n === undefined || n === null ? base : `${base}/v/${n}`;
 }
 
+/** The page that edits a Markdown artifact's newest version. */
+export function editPath(artifactId: string): string {
+  return `${reviewPath(artifactId)}/edit`;
+}
+
 /** The raw files of an artifact's newest version, or of version `n` when given. */
 export function rawPath(artifactId: string, n?: number | null): string {
   return `${reviewPath(artifactId, n)}/raw`;

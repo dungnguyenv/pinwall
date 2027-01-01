@@ -97,7 +97,7 @@ export function messageOf(message: string | undefined): string | null {
  * length is read here as it arrives: one that breaks off before its end (the client went away)
  * is a 400, as for an upload, not a server error.
  */
-const inlineBodyLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+export const inlineBodyLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const max = c.var.deps.config.limits.maxInlineBytes;
   let reading = true;
   try {

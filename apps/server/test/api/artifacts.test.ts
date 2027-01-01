@@ -520,6 +520,8 @@ describe.each(dialects)('artifacts over REST on %s', (dialect) => {
         '/artifacts/{id}/versions',
         '/artifacts/{id}/versions/{n}',
         '/artifacts/{id}/versions/{n}/files',
+        '/artifacts/{id}/versions/{n}/document',
+        '/artifacts/{id}/document',
         '/artifacts/{id}/versions/{n}/restore',
       ]),
     );

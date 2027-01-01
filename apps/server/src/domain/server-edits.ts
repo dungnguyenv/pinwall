@@ -12,9 +12,9 @@ import { checkTarget, type PublishTarget } from './versions.ts';
 const PATHS_NAMED_MAX = 20;
 
 /**
- * The paths `edit_artifact` replaced in, wrote or deleted to make the version whose `meta` JSON
- * this is: `[]` when it has none, when the JSON is invalid or when `server_edits` is not a list
- * (anything in it that is not a string is left out).
+ * The paths `edit_artifact` or a document save (`api/document.ts`) replaced in, wrote or deleted
+ * to make the version whose `meta` JSON this is: `[]` when it has none, when the JSON is invalid or
+ * when `server_edits` is not a list (anything in it that is not a string is left out).
  */
 export function serverEditsOf(meta: string): string[] {
   try {

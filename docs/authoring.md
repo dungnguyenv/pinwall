@@ -12,6 +12,7 @@ the short version of them to Claude Code.
 - [Text encoding](#text-encoding)
 - [Size and file limits](#size-and-file-limits)
 - [Markdown](#markdown)
+- [Editing Markdown in the browser](#editing-markdown-in-the-browser)
 - [PDF](#pdf)
 
 ## The entry page
@@ -185,6 +186,23 @@ A Markdown entry page, or any other `.md` file in a version, is shown as a forma
 - Relative links and images work like in HTML. A link to another `.md` file opens it as a page, and
   adding `?source` to a Markdown address shows the file as it was stored.
 - A Markdown file larger than 200 KB is not formatted: its page says so and offers the source.
+
+## Editing Markdown in the browser
+
+Whoever may publish to an artifact whose entry page is a `.md` file can edit that file in Pinwall:
+**Edit** on the review page, or in its **⋯** menu in a narrow window. It is offered on the newest
+version only. **Save** publishes a new version with the other files unchanged, which the version list
+shows as "edited by" you.
+
+- When someone publishes a newer version while you edit, your text stays. You can open their version,
+  load it in place of yours, or save on top of it.
+- Unsaved text is kept in that browser, and offered when you open the editor again. Each tab keeps its
+  own, up to five for one document. It stays there when your session expires, until you save or
+  discard it, and can still be copied when the document can no longer be edited.
+- **Sign out** in the account menu deletes your unsaved text of every document from that browser, in
+  every tab. It says so and asks first.
+- A file larger than the server's `PINWALL_MAX_INLINE_BYTES` (2 MB unless it was changed) cannot be
+  edited in the browser.
 
 ## PDF
 

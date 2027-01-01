@@ -31,6 +31,7 @@ const READS: [string, (ids: { artifact: string; project: string }) => string][] 
   ['versions', (i) => `/artifacts/${i.artifact}/versions`],
   ['version', (i) => `/artifacts/${i.artifact}/versions/2`],
   ['files', (i) => `/artifacts/${i.artifact}/versions/2/files`],
+  ['document', (i) => `/artifacts/${i.artifact}/versions/2/document?path=notes.md`],
   ['threads', (i) => `/artifacts/${i.artifact}/comments`],
   ['share links', (i) => `/artifacts/${i.artifact}/share-links`],
   ['diff', (i) => `/artifacts/${i.artifact}/diff?from=1&to=2`],

@@ -53,6 +53,15 @@ export function writeText(key: string, value: string | null, o: { session?: bool
   }
 }
 
+/** The keys in localStorage that start with `prefix`; none when storage is unavailable. */
+export function storedKeys(prefix: string): string[] {
+  try {
+    return Object.keys(window.localStorage).filter((key) => key.startsWith(prefix));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * A preference kept across visits under `key`. With `key` null it lives in
  * memory only. A new `key` reads that key's stored value.

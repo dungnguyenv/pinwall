@@ -30,8 +30,8 @@ export const RATE_RULES: {
   passwordGlobal: { name: 'password-global', limit: 100, windowMs: 3_600_000 },
   passkey: { name: 'passkey', limit: 30, windowMs: 900_000 },
   // The rules below are per person (keyed by user id), over REST and MCP alike. `publish` counts
-  // publish sessions, inline publishes, web uploads and restores; `grant`, the preview, review
-  // and raw-link grants.
+  // publish sessions, inline publishes, web uploads, edits and restores; `grant`, the preview,
+  // review and raw-link grants.
   publish: { name: 'publish', limit: 60, windowMs: 600_000 },
   grant: { name: 'grant', limit: 600, windowMs: 3_600_000 },
   shareLinkCreate: { name: 'share-link-create', limit: 30, windowMs: 3_600_000 },

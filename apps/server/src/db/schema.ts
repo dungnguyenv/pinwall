@@ -230,7 +230,7 @@ export interface ArtifactViewsTable {
   viewed_at: number;
 }
 
-export type VersionSource = 'mcp' | 'inline' | 'api' | 'web' | 'restore';
+export type VersionSource = 'mcp' | 'inline' | 'api' | 'web' | 'edit' | 'restore';
 
 export interface VersionsTable {
   id: Fixed<string>;

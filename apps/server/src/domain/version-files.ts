@@ -1,4 +1,4 @@
-import { isTextType } from '../content/mime.ts';
+import { isMarkdownType, isTextType } from '../content/mime.ts';
 import type { ArtifactRow, VersionFileRow, VersionRow } from '../db/schema.ts';
 import type { AppDeps } from '../deps.ts';
 import { AppError, badRequest, notFound } from '../lib/errors.ts';
@@ -64,6 +64,24 @@ export async function fileOf(
 }
 
 /**
+ * The Markdown file of `version` at `path`, as `fileOf` finds it; `bad_request` with
+ * `details.reason: 'not_markdown'` for a file of any other type.
+ */
+export async function markdownFileOf(
+  deps: AppDeps,
+  version: VersionRow,
+  path?: string,
+): Promise<VersionFileRow> {
+  const file = await fileOf(deps, version, path);
+  if (!isMarkdownType(file.content_type)) {
+    throw badRequest(t('version.fileNotMarkdown', { path: flatten(file.path) }), {
+      reason: 'not_markdown',
+    });
+  }
+  return file;
+}
+
+/**
  * The files of `version` at `paths`, by path, in one query: each path must match a stored path
  * exactly (already normalized, as stored paths are). A path with no file is left out.
  */
@@ -83,7 +101,7 @@ export async function filesAt(
 }
 
 /** The 400 for a file that is not text, with what the caller needs to tell it from the rest. */
-function notText(file: VersionFileRow): AppError {
+export function notText(file: VersionFileRow): AppError {
   return badRequest(
     t('version.fileNotText', {
       // A path is the publisher's: one line, whatever it holds.
