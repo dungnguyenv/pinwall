@@ -28,6 +28,13 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   line above the name. The cards did not show it before, and the list view had it in front of the
   version. A project filtered by a tag shows it the same way.
 
+### Fixed
+
+- **Pages follow the viewer's dark setting** ([#54](https://github.com/dungnguyenv/pinwall/issues/54))
+  on the review page, on the compare page and behind a share link, as they already did on their raw
+  link. They were always told that the viewer prefers light. A page without dark styles still shows
+  on white.
+
 ## 1.10.0
 
 ### Upgrading from 1.9

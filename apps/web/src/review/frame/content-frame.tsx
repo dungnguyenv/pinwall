@@ -120,9 +120,10 @@ export function ContentFrame({
           referrerPolicy="no-referrer"
           onLoad={bridge.onFrameLoad}
           className="block origin-top-left border-0"
-          // A page that paints no background shows the browser's default canvas, as on its raw
-          // link; a page that asks for dark colors gets its own dark canvas.
-          style={{ ...frameSize, colorScheme: 'light', backgroundColor: 'Canvas' }}
+          // The page takes its `prefers-color-scheme` from this, so it follows the browser, as on
+          // its raw link. A page without dark styles that paints no background still gets a white
+          // canvas: the browser paints one where the schemes of the page and the frame differ.
+          style={{ ...frameSize, colorScheme: 'light dark', backgroundColor: 'Canvas' }}
         />
       )}
       {returnFocusHint && focused && bridge.annotator === 'ready' ? <ReturnFocusHint /> : null}
